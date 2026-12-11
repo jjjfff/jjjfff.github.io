@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Window box</title>
+<meta name="claude:search" content="A full-screen 3D diorama that turns a phone screen into a window into a deep box of hanging ornaments. The view follows your head with the front camera (head-coupled, off-axis perspective) or follows your finger when you drag. Dark teal room with glowing grid walls and coral, cream and yellow shapes hanging at different depths, some poking out of the glass.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#041214;--ink:#eef7f3;--acc:#ff6b4a;--sun:#ffd84d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:16px/1.5 "Space Grotesk",system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#intro{position:fixed;inset:0;display:grid;place-items:end center;padding:24px 20px calc(28px + env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(4,18,20,.96) 35%,rgba(4,18,20,0));z-index:3;transition:opacity .4s}
+#intro.gone{opacity:0;pointer-events:none}
+.card{max-width:420px;width:100%}
+h1{font-size:40px;line-height:1.05;margin:0 0 10px;font-weight:700}
+p{margin:0 0 18px;font-size:16px;color:#c7dcd6}
+button{font:inherit;font-weight:700;font-size:17px;border:0;border-radius:999px;min-height:52px;padding:0 22px;width:100%;cursor:pointer}
+#cam{background:var(--acc);color:#1a0702;margin-bottom:10px}
+#touch{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(238,247,243,.35)}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+#hud{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center;align-items:center;z-index:2;padding:0 14px;opacity:0;transition:opacity .4s;pointer-events:none}
+#hud.on{opacity:1}
+#hud>*{pointer-events:auto}
+#status{background:rgba(4,18,20,.72);backdrop-filter:blur(6px);border-radius:999px;padding:9px 14px;font-size:14px;max-width:72vw}
+#status b{color:var(--sun)}
+#recenter{width:auto;min-height:44px;font-size:14px;padding:0 16px;background:rgba(238,247,243,.14);color:var(--ink)}
+video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#intro,#hud{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<video id="v" playsinline muted></video>
+<div id="intro"><div class="card">
+<h1>Window box</h1>
+<p>Your screen becomes a pane of glass with a deep room behind it. Hold the phone at arm's length and move your head: the front camera follows your eyes and the ornaments shift like they're really there. Shapes near the glass even poke out toward you.</p>
+<button id="cam">Start with camera</button>
+<button id="touch">Use touch instead</button>
+</div></div>
+<div id="hud"><div id="status">Starting…</div><button id="recenter">Recenter</button></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const CM_PER_PX = 0.0165;          // rough phone CSS-pixel size in cm
+const IPD = 6.3;                   // average interpupillary distance, cm
+const HFOV = 62 * Math.PI / 180;   // typical selfie camera horizontal field of view
+const DEPTH = 26;                  // depth of the box behind the glass, cm
+const canvas = document.getElementById('c');
+const statusEl = document.getElementById('status');
+const hud = document.getElementById('hud');
+const intro = document.getElementById('intro');
+const video = document.getElementById('v');
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x041214);
+scene.fog = new THREE.Fog(0x041214, 40, 75);
+const cam = new THREE.PerspectiveCamera();
+cam.matrixAutoUpdate = true;
+
+let W = 1, H = 1;                  // screen size in cm
+const room = new THREE.Group();
+scene.add(room);
+
+const grid = (w, h, step, mat) => {
+  const pts = [];
+  for (let x = -w / 2; x <= w / 2 + 1e-6; x += step) pts.push(x, -h / 2, 0, x, h / 2, 0);
+  for (let y = -h / 2; y <= h / 2 + 1e-6; y += step) pts.push(-w / 2, y, 0, w / 2, y, 0);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return new THREE.LineSegments(g, mat);
+};
+
+const ornaments = [];
+function buildRoom() {
+  room.clear(); ornaments.length = 0;
+  const wallMat = new THREE.MeshStandardMaterial({color: 0x0a2a2c, roughness: .95});
+  const lineMat = new THREE.LineBasicMaterial({color: 0x5fd6c4, transparent: true, opacity: .55});
+  const step = W / 4;
+  const walls = [
+    // [width, height, position, rotation]
+    [W, H, [0, 0, -DEPTH], [0, 0, 0]],
+    [DEPTH, H, [-W / 2, 0, -DEPTH / 2], [0, Math.PI / 2, 0]],
+    [DEPTH, H, [W / 2, 0, -DEPTH / 2], [0, -Math.PI / 2, 0]],
+    [W, DEPTH, [0, -H / 2, -DEPTH / 2], [-Math.PI / 2, 0, 0]],
+    [W, DEPTH, [0, H / 2, -DEPTH / 2], [Math.PI / 2, 0, 0]],
+  ];
+  for (const [w, h, p, r] of walls) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat);
+    m.position.set(...p); m.rotation.set(...r); m.receiveShadow = true;
+    const gl = grid(w, h, step, lineMat);
+    gl.position.set(...p); gl.rotation.set(...r);
+    gl.translateZ(0.02);
+    room.add(m, gl);
+  }
+  // glass frame edge
+  const edge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, 0.01)),
+    new THREE.LineBasicMaterial({color: 0xeef7f3, transparent: true, opacity: .35}));
+  room.add(edge);
+
+  const colors = [0xff6b4a, 0xf3ead8, 0xffd84d, 0xff6b4a, 0x5fd6c4];
+  const shapes = [
+    () => new THREE.IcosahedronGeometry(1, 0),
+    () => new THREE.TorusGeometry(.9, .32, 16, 40),
+    () => new THREE.OctahedronGeometry(1.1, 0),
+    () => new THREE.SphereGeometry(.95, 32, 20),
+    () => new THREE.TorusKnotGeometry(.65, .22, 90, 12),
+    () => new THREE.ConeGeometry(.8, 1.7, 5),
+  ];
+  // [x fraction, y fraction, z cm, size]; positive z pokes out of the glass
+  const layout = [
+    [-.28, .22, 4, .9], [.3, -.05, 2.5, .75], [-.1, -.3, 1, .85],
+    [.22, .32, -4, 1.1], [-.3, -.02, -7, 1.2], [.05, .08, -10, 1.3],
+    [.32, -.33, -13, 1.2], [-.22, .38, -16, 1.4], [.0, -.18, -19, 1.5],
+    [-.33, -.4, -22, 1.4], [.3, .12, -23, 1.6],
+  ];
+  const ceil = H / 2;
+  const strMat = new THREE.LineBasicMaterial({color: 0xeef7f3, transparent: true, opacity: .45});
+  layout.forEach(([fx, fy, z, s], i) => {
+    const mat = new THREE.MeshStandardMaterial({color: colors[i % colors.length], roughness: .35, metalness: .1, flatShading: i % 3 !== 0});
+    const m = new THREE.Mesh(shapes[i % shapes.length](), mat);
+    const x = fx * W, y = fy * H;
+    m.position.set(x, y, z); m.scale.setScalar(s * W / 7);
+    m.castShadow = true; m.receiveShadow = true;
+    const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, y, z), new THREE.Vector3(x, ceil, z)]);
+    const str = new THREE.Line(sg, strMat);
+    room.add(m, str);
+    ornaments.push({m, str, x, y, z, phase: i * 1.7, spin: (i % 2 ? 1 : -1) * (.2 + i * .03)});
+  });
+
+  const amb = new THREE.HemisphereLight(0x9fe8dc, 0x061a1c, .55);
+  const key = new THREE.SpotLight(0xfff1dc, 1.4, 0, Math.PI / 4, .5, 1);
+  key.position.set(W * .3, H * .9, 12);
+  key.target.position.set(0, -H * .2, -DEPTH);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.near = 5; key.shadow.camera.far = 80;
+  key.shadow.bias = -0.0008;
+  room.add(amb, key, key.target);
+}
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  W = w * CM_PER_PX; H = h * CM_PER_PX;
+  buildRoom();
+}
+addEventListener('resize', resize);
+resize();
+
+// eye position in cm relative to the screen centre (+z toward the viewer)
+const eye = new THREE.Vector3(0, 0, 34);
+const target = eye.clone();
+let offset = new THREE.Vector3();   // recenter correction
+let mode = 'idle';
+
+function setProjection() {
+  const n = 0.5, f = 200;
+  const ez = Math.max(eye.z, 6);
+  const l = (-W / 2 - eye.x) * n / ez, r = (W / 2 - eye.x) * n / ez;
+  const b = (-H / 2 - eye.y) * n / ez, t = (H / 2 - eye.y) * n / ez;
+  cam.position.set(eye.x, eye.y, ez);
+  cam.quaternion.identity();
+  cam.updateMatrixWorld();
+  cam.projectionMatrix.makePerspective(l, r, t, b, n, f);
+  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+}
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clock = new THREE.Clock();
+function frame() {
+  const t = clock.getElapsedTime();
+  if (mode === 'idle' && !reduced) target.set(Math.sin(t * .5) * 9, Math.cos(t * .37) * 6, 34);
+  eye.lerp(target, mode === 'camera' ? .45 : .18);
+  for (const o of ornaments) {
+    const sway = reduced ? 0 : Math.sin(t * .8 + o.phase) * .25;
+    o.m.position.x = o.x + sway;
+    o.m.rotation.y = reduced ? o.phase : t * o.spin;
+    o.m.rotation.x = reduced ? 0 : Math.sin(t * .4 + o.phase) * .3;
+    const p = o.str.geometry.attributes.position;
+    p.setX(0, o.x + sway); p.needsUpdate = true;
+  }
+  setProjection();
+  renderer.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function say(html) { statusEl.innerHTML = html; hud.classList.add('on'); }
+
+// touch / mouse fallback: drag to move your "head"
+let drag = null;
+canvas.addEventListener('pointerdown', e => { if (mode === 'camera') return; drag = {x: e.clientX, y: e.clientY}; if (mode === 'idle') startTouch(); });
+addEventListener('pointermove', e => {
+  if (mode !== 'touch') return;
+  if (!drag && e.pointerType !== 'mouse') return;
+  const fx = e.clientX / innerWidth - .5, fy = e.clientY / innerHeight - .5;
+  target.set(fx * 34, -fy * 44, 34);
+});
+addEventListener('pointerup', () => { drag = null; });
+
+function startTouch(reason) {
+  mode = 'touch';
+  intro.classList.add('gone');
+  say(reason ? reason + ' <b>Drag</b> to look around.' : '<b>Drag</b> across the screen to look around.');
+  tryTilt();
+}
+
+// device tilt as a bonus where the browser allows it
+function tryTilt() {
+  const on = () => addEventListener('deviceorientation', e => {
+    if (mode !== 'touch' || drag || e.gamma == null) return;
+    target.set(Math.max(-15, Math.min(15, e.gamma * .6)), Math.max(-20, Math.min(20, (45 - e.beta) * .5)), 34);
+  });
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission)
+      DeviceOrientationEvent.requestPermission().then(s => s === 'granted' && on()).catch(() => {});
+    else on();
+  } catch (_) {}
+}
+
+// camera + MediaPipe face landmarker
+let landmarker = null, lastVideoTime = -1;
+async function startCamera() {
+  intro.classList.add('gone');
+  say('Asking for the camera…');
+  let stream;
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('none');
+    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}}, audio: false});
+  } catch (e) {
+    return startTouch('Camera isn’t available here.');
+  }
+  video.srcObject = stream;
+  await video.play().catch(() => {});
+  say('Loading face tracker…');
+  try {
+    const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const files = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    landmarker = await vision.FaceLandmarker.createFromOptions(files, {
+      baseOptions: {modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: 'GPU'},
+      runningMode: 'VIDEO', numFaces: 1,
+    });
+  } catch (e) {
+    stream.getTracks().forEach(t => t.stop());
+    return startTouch('Face tracker couldn’t load.');
+  }
+  mode = 'camera';
+  say('<b>Tracking your eyes.</b> Move your head.');
+  track();
+}
+
+let lost = 0;
+function track() {
+  if (mode !== 'camera') return;
+  if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    const res = landmarker.detectForVideo(video, performance.now());
+    const lm = res.faceLandmarks && res.faceLandmarks[0];
+    if (lm && lm[468] && lm[473]) {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const a = lm[468], b = lm[473];             // iris centres
+      const ipdPx = Math.hypot((a.x - b.x) * vw, (a.y - b.y) * vh);
+      const fpx = (vw / 2) / Math.tan(HFOV / 2);
+      const z = IPD * fpx / ipdPx;
+      const mx = ((a.x + b.x) / 2 - .5) * vw, my = ((a.y + b.y) / 2 - .5) * vh;
+      // selfie image is mirrored relative to the viewer; camera sits near the top edge
+      const x = -mx * z / fpx;
+      const y = -my * z / fpx + H / 2 + 0.6;
+      target.set(x - offset.x, y - offset.y, Math.min(80, Math.max(12, z)));
+      if (lost > 15) say('<b>Tracking your eyes.</b> Move your head.');
+      lost = 0;
+    } else if (++lost === 15) say('Looking for your face…');
+  }
+  requestAnimationFrame(track);
+}
+
+document.getElementById('cam').addEventListener('click', startCamera);
+document.getElementById('touch').addEventListener('click', () => startTouch());
+document.getElementById('recenter').addEventListener('click', () => {
+  if (mode === 'camera') { offset.set(target.x + offset.x, target.y + offset.y, 0); }
+  target.set(0, 0, 34);
+});
+}
+</script>
+</body>
+</html>
