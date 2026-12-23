@@ -2,6 +2,7 @@
 // capped, so an explosion costs a phone about the same however big it looks.
 import * as T from 'three';
 import { SUN } from './world.js';
+import { LKU, share } from './look.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, rnd = (a = 1, b) => b === undefined ? (Math.random() - .5) * 2 * a : a + Math.random() * (b - a);
 
 export function makeFire({ scene, H, touch }) {
@@ -12,11 +13,11 @@ export function makeFire({ scene, H, touch }) {
   const noise = new T.DataTexture(nd, S, S); noise.wrapS = noise.wrapT = T.RepeatWrapping; noise.magFilter = T.LinearFilter; noise.minFilter = T.LinearMipmapLinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true;
   const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const A = new Float32Array(N * 4), B = new Float32Array(N * 4), at = new T.InstancedBufferAttribute(A, 4), bt = new T.InstancedBufferAttribute(B, 4); at.setUsage(T.DynamicDrawUsage); bt.setUsage(T.DynamicDrawUsage); g.setAttribute('a', at); g.setAttribute('b', bt); const E = new Float32Array(N), et = new T.InstancedBufferAttribute(E, 1).setUsage(T.DynamicDrawUsage); g.setAttribute('e', et);
   const blend = { transparent: true, depthWrite: false, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor }; // thick smoke and flame clear the alpha, which tells the lens not to smear them with the ground behind
-  const m = new T.ShaderMaterial({ ...blend, uniforms: { N: { value: noise }, L: { value: new T.Vector3() } }, vertexShader: `attribute vec4 a,b;attribute float e;varying vec2 q,qr;varying vec4 v;varying float sd;void main(){q=position.xy;float r=b.w,c=cos(r),s=sin(r);qr=q;v=b;sd=e;vec4 p=viewMatrix*vec4(a.xyz,1.);p.xy+=mat2(c,s,-s,c)*q*a.w;gl_Position=projectionMatrix*p;}`,
-    fragmentShader: `varying vec2 q;varying vec4 v;varying float sd;uniform sampler2D N;uniform vec3 L;void main(){float r=length(q);if(r>=1.)discard;float n=texture2D(N,q*.42+sd*vec2(3.1,7.7)).r,n2=texture2D(N,q*.95+sd*5.3).g;float c=v.w;
+  const m = new T.ShaderMaterial({ ...blend, uniforms: share({ N: { value: noise }, L: { value: new T.Vector3() } }), vertexShader: `attribute vec4 a,b;attribute float e;varying vec2 q,qr;varying vec4 v;varying float sd;void main(){q=position.xy;float r=b.w,c=cos(r),s=sin(r);qr=q;v=b;sd=e;vec4 p=viewMatrix*vec4(a.xyz,1.);p.xy+=mat2(c,s,-s,c)*q*a.w;gl_Position=projectionMatrix*p;}`,
+    fragmentShader: `${LKU}varying vec2 q;varying vec4 v;varying float sd;uniform sampler2D N;uniform vec3 L;void main(){float r=length(q);if(r>=1.)discard;float n=texture2D(N,q*.42+sd*vec2(3.1,7.7)).r,n2=texture2D(N,q*.95+sd*5.3).g;float c=v.w;
       float d=smoothstep(.0,.55,(1.-r)*1.25+(n-.5)*1.7-.18)*smoothstep(1.,.72,r);if(d<.004)discard;vec2 w=mat2(cos(c),sin(c),-sin(c),cos(c))*q;
       float li=.5+.5*dot(normalize(vec3(w+(vec2(n,n2)-.5)*.9,sqrt(max(.05,1.-r*r)))),L);float tone=v.z;vec3 k=tone<.5?mix(vec3(.018,.017,.018),vec3(.34,.33,.33),tone*2.):mix(vec3(.34,.33,.33),vec3(.30,.215,.13),tone*2.-1.);
-      vec3 s=k*(vec3(.30,.36,.46)+vec3(2.5,1.75,1.15)*li*li)*(.65+.7*n2);
+      vec3 s=k*(vec3(.30,.36,.46)+vec3(2.5,1.75,1.15)*li*li)*(.65+.7*n2)*uLK[3].w;
       float h=v.y,e=h*(.35+1.25*n)*(.45+.75*d);vec3 f=vec3(0.);float cov=1.;if(h>.01){float x=smoothstep(.22,1.05,e);f=(vec3(1.,.20,.025)*smoothstep(.12,.45,e)*2.2+vec3(1.,.50,.10)*x*4.6+vec3(1.,.85,.5)*x*x*x*5.);cov=mix(1.,.72,smoothstep(.3,.9,e));}
       float al=d*v.x;gl_FragColor=vec4(s*al*cov+f*al,al*cov);}` });
   const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; scene.add(mesh);

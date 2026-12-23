@@ -4,8 +4,18 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF } from './track.js';
 import { makeLandmarks } from './places.js';
 import { makeEvent } from './event.js';
+import { L, LK, LKU, SUND, HL, BEAM, share, mix } from './look.js';
+import { makeWeather } from './weather.js';
 
-export const SUN = new T.Vector3(-.60, .275, .75).normalize(); // the last hour of an August evening, sun low in the south west
+export const SUN = new T.Vector3(...SUND).normalize(); // the last hour of an August evening, sun low in the south west
+// Street lamps stand where houses line the road, on alternate sides, clear of walls and front doors.
+function streetLamps(D, trk) {
+  const out = [], { n, ds, X, Z, TX, TZ } = trk, gap = 34, cells = new Set(); for (const b of D.blocks) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) cells.add(Math.floor(b[0] / 16 + i) + ',' + Math.floor(b[1] / 16 + j));
+  const inside = (x, z) => D.blocks.some(([a, b, r, w, d]) => { const c = Math.cos(r), s = Math.sin(r), u = (x - a) * c - (z - b) * s, v = (x - a) * s + (z - b) * c; return Math.abs(u) < w / 2 + .5 && Math.abs(v) < d / 2 + .5; });
+  let last = -1e9, side = 1; for (let i = 0; i < n; i++) { const s = i * ds; if (s - last < gap || !cells.has(Math.floor(X[i] / 16) + ',' + Math.floor(Z[i] / 16))) continue; let c = 0; for (const b of D.blocks) if ((b[0] - X[i]) ** 2 + (b[1] - Z[i]) ** 2 < 42 * 42) c++; if (c < 2) continue;
+    for (const sd of [side, -side]) { const ty = (sd < 0 ? trk.tl : trk.tr)[i], w = (sd < 0 ? trk.WL : trk.WR)[i], l = ty && ty !== 6 ? w + .75 : HALF + 1.5, x = X[i] - TZ[i] * sd * l, z = Z[i] + TX[i] * sd * l; if (l > HALF + 5 || inside(x, z)) continue; if (Math.abs(trk.where(x, z, trk.near(x, z)).lat) < HALF + 1.1) continue; const nx = TZ[i] * sd, nz = -TX[i] * sd; out.push({ s, x, z, nx, nz, lx: x + nx * 1.3, lz: z + nz * 1.3 }); last = s; side = -sd; break; } }
+  return out;
+}
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -13,27 +23,32 @@ const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v 
 const fbm = (x, y, o) => { let s = 0, a = .5; for (; o--;) { s += a * vn(x, y); x = x * 2.03 + 17; y = y * 2.03 + 5; a *= .5; } return s; };
 
 // One haze shared by the sky and the land, so distant hills melt into the horizon. It is thicker low down, so it lies in the valleys.
-const HAZE = `vec3 haze(vec3 d){float s=max(dot(normalize(vec3(d.x,0.,d.z)+1e-5),normalize(vec3(uSun.x,0.,uSun.z))),0.);return mix(vec3(.30,.40,.60),vec3(1.52,1.00,.62),pow(s,2.2)*.92);}`;
+const HAZE = LKU + `vec3 haze(vec3 d){float s=max(dot(normalize(vec3(d.x,0.,d.z)+1e-5),normalize(vec3(uSun.x,0.,uSun.z))),0.);return mix(uLK[0].xyz,uLK[1].xyz,pow(s,2.2)*.92);}`;
 const CSUN = `const vec3 uSun=vec3(${SUN.x.toFixed(4)},${SUN.y.toFixed(4)},${SUN.z.toFixed(4)});`;
 const CLOUD = `float cloudShade(vec2 p){p*=.0021;vec2 q=p+vec2(sin(p.y*1.7+1.3),cos(p.x*1.3+.4))*.7;float c=sin(q.x*1.9+.8)*sin(q.y*2.3+2.1)+.5*sin(q.x*4.1+q.y*1.7+1.)*sin(q.y*4.7-q.x*1.3)+.22*sin(q.x*9.3+2.)*sin(q.y*10.1+q.x*3.);return mix(.22,1.,smoothstep(-.78,-.38,c));}`;
 export const cloudShade = (x, z) => { x *= .0021; z *= .0021; const { sin, cos } = Math, a = x + sin(z * 1.7 + 1.3) * .7, b = z + cos(x * 1.3 + .4) * .7, c = sin(a * 1.9 + .8) * sin(b * 2.3 + 2.1) + .5 * sin(a * 4.1 + b * 1.7 + 1) * sin(b * 4.7 - a * 1.3) + .22 * sin(a * 9.3 + 2) * sin(b * 10.1 + a * 3); return .22 + .78 * smooth(-.78, -.38, c); };
-T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n#ifdef USE_FOG\ndirectLight.color*=cloudShade((cameraPosition+vFogV).xz);\n#endif').replaceAll('RE_Direct( directLight,', '\n#ifdef USE_FOG\nsunVis=directLight.color.r/7.2;\n#endif\nRE_Direct( directLight,');
+T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n#ifdef USE_FOG\ndirectLight.color*=cloudShade((cameraPosition+vFogV).xz);\n#endif').replaceAll('RE_Direct( directLight,', `\n#ifdef USE_FOG\nsunVis=directLight.color.r/uLK[2].w;\n#endif\nRE_Direct( directLight,`);
 // Real shadows reach about 60 m. Further out, and fading in well before that, a baked map says how high the shadow of the hills, trees, walls and houses
 // stands at each spot, so a shadow is already there when its real one takes over. One lookup replaces the soft shadow's many, so distant ground is cheaper too.
 const FAR = { x: -6500, z: 200, w: 4121.6, h: 3532.8, W: 1344, H: 1152, y: 280 };
 T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replace(/getShadow\( directionalShadowMap[^?]*?\] \)(?= : 1\.0)/, m => 'farShadow(' + m + ',vDirectionalShadowCoord[ i ].xy)').replace(/farShadow\((getShadow[^;]*?\] \)),vDirectionalShadowCoord\[ i \]\.xy\)/, (m, g) => `( sunNear( vDirectionalShadowCoord[ i ].xy ) > 0. ? mix( sunFar(), ${g}, sunNear( vDirectionalShadowCoord[ i ].xy ) ) : sunFar() )`);
 T.ShaderChunk.shadowmap_pars_fragment += `
 #if NUM_DIR_LIGHT_SHADOWS > 0
+#ifdef USE_FOG
+#define SUNK uLK[7].w
+#else
+#define SUNK 1.
+#endif
 uniform sampler2D uFar;
-float sunNear(vec2 c){vec2 e=abs(c-.5)*2.;return 1.-smoothstep(.70,.96,max(e.x,e.y));}
+float sunNear(vec2 c){vec2 e=abs(c-.5)*2.;return (1.-smoothstep(.70,.96,max(e.x,e.y)))*SUNK;}
 #ifdef USE_FOG
 float sunFar(){vec3 w=cameraPosition+vFogV;vec2 u=(w.xz-FAR_AT)/FAR_SIZE;return smoothstep(-1.1,1.1,w.y-${FAR.y}.-textureLod(uFar,u,0.).r);}
 #else
 float sunFar(){return 1.;}
 #endif
 #endif`;
-const farPlace = at => { Object.assign(FAR, at); T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace('FAR_AT', `vec2(${FAR.x}.,${FAR.z}.)`).replace('FAR_SIZE', `vec2(${FAR.w.toFixed(1)},${FAR.h.toFixed(1)})`); }; // each course has its own stretch of country
-function farMap(D, trk, near, H) {
+const farPlace = at => { Object.assign(FAR, at); for (const k of ['shadowmap_pars_fragment', 'lights_fragment_maps']) T.ShaderChunk[k] = T.ShaderChunk[k].replace('FAR_AT', `vec2(${FAR.x}.,${FAR.z}.)`).replace('FAR_SIZE', `vec2(${FAR.w.toFixed(1)},${FAR.h.toFixed(1)})`); }; // each course has its own stretch of country
+function farMap(D, trk, near, H, posts) {
   const { W: w, H: h } = FAR, sx = FAR.w / w, sz = FAR.h / h, S = new Float32Array(w * h).fill(-200), l = Math.hypot(SUN.x, SUN.z), ux = -SUN.x / l, uz = -SUN.z / l, tan = SUN.y / l;
   const put = (x, z, y) => { const i = Math.round((x - FAR.x) / sx - .5), j = Math.round((z - FAR.z) / sz - .5); if (i < 0 || j < 0 || i >= w || j >= h) return; const k = j * w + i; if (y > S[k]) S[k] = y; };
   { const step = sz / -uz, dx = -ux * step / sx, g = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) g[j * w + i] = near.at(FAR.x + (i + .5) * sx, FAR.z + (j + .5) * sz) - FAR.y; // the hills, swept away from the sun one row at a time
@@ -44,13 +59,33 @@ function farMap(D, trk, near, H) {
   const line = (P, top) => { for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], q = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(q / 2); for (let k = 0; k < n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n, y = near.at(x, z); beam(x, z, y + top, 0, 1.6, y - .6); } } };
   for (const [t, L] of D.walls) if (t < 3) line(L, t === 2 ? 1.5 : 1.25);
   for (const sd of [-1, 1]) { const ty = sd < 0 ? trk.tl : trk.tr, wd = sd < 0 ? trk.WL : trk.WR; for (let i = 1; i < trk.n; i++) if ((ty[i] === 1 || ty[i] === 2) && ty[i - 1] === ty[i]) line([i - 1, i].map(q => { const p = trk.at(q, sd * wd[q]); return [p[0], p[2]]; }), 1.25); }
-  void H; const o = new Uint16Array(w * h); for (let i = 0; i < o.length; i++) o[i] = T.DataUtils.toHalfFloat(S[i]); const t = new T.DataTexture(o, w, h, T.RedFormat, T.HalfFloatType); t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; for (const k in T.ShaderLib) if (T.ShaderLib[k].uniforms?.directionalShadowMap) T.ShaderLib[k].uniforms.uFar = { value: t }; return S;
+  void H; const o = new Uint16Array(w * h * 2), hf = T.DataUtils.toHalfFloat, E = new Map(); for (let i = 0; i < S.length; i++) o[i * 2] = hf(S[i]);
+  for (const p of posts) { const a = (p.lx - FAR.x) / sx - .5, b = (p.lz - FAR.z) / sz - .5, q = 9; for (let j = Math.max(0, Math.ceil(b - q)); j <= Math.min(h - 1, b + q); j++) for (let i = Math.max(0, Math.ceil(a - q)); i <= Math.min(w - 1, a + q); i++) { const r2 = ((i - a) * sx) ** 2 + ((j - b) * sz) ** 2, k = j * w + i; E.set(k, (E.get(k) || 0) + (55 / (55 + r2)) ** 1.5 * smooth(27, 14, Math.sqrt(r2))); } } // the pools of light under the street lamps share the map
+  for (const [k, v] of E) o[k * 2 + 1] = hf(v * 5); const t = new T.DataTexture(o, w, h, T.RGFormat, T.HalfFloatType); t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; for (const k in T.ShaderLib) if (T.ShaderLib[k].uniforms?.directionalShadowMap) T.ShaderLib[k].uniforms.uFar = { value: t }; return S;
 }
+// Your own headlights throw real shadows once the sun has gone. The picture of what they reach is drawn in place of the sun's, so it costs no more than daylight does.
+const LM = new Float32Array(16), lampD = new T.DepthTexture(1024, 512, T.UnsignedIntType); lampD.compareFunction = T.LessEqualCompare; lampD.minFilter = lampD.magFilter = T.LinearFilter; lampD.clone = () => lampD;
+function lampShadow(scene) {
+  const l = new T.SpotLight('#fff', 1, 80, .76), v = new T.Vector3(); l.isSpotLight = false; l.castShadow = true; // three draws its shadow picture, and our own lamps do the lighting
+  const s = l.shadow; s.mapSize.set(1024, 512); s.map = new T.WebGLRenderTarget(1024, 512, { depthTexture: lampD, minFilter: T.NearestFilter, magFilter: T.NearestFilter }); s.camera.near = .35; s.autoUpdate = false; s.needsUpdate = true; scene.add(l, l.target); // drawn once at the start in any light, since a shadow picture that was never drawn is an error
+  return () => { const on = LK[38] > 0 && HL[3] > 1; s.autoUpdate = on; if (!on) return; l.position.set(HL[0], HL[1], HL[2]); v.set(HL[4], HL[5], HL[6]); l.position.addScaledVector(v, .2); l.target.position.copy(l.position).addScaledVector(v, 10); l.updateMatrixWorld(); l.target.updateMatrixWorld(); s.updateMatrices(l); LM.set(s.matrix.elements); };
+}
+T.ShaderChunk.lights_fragment_maps += `
+#if defined(USE_FOG)&&NUM_DIR_LIGHT_SHADOWS>0
+if(uLK[6].w>.01){vec3 sw=cameraPosition+vFogV;float sl=textureLod(uFar,(sw.xz-FAR_AT)/FAR_SIZE,0.).g*uLK[6].w;if(sl>.002){directLight.color=vec3(1.,.66,.34)*sl;directLight.direction=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz+geometryNormal*.55);RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);}}
+#endif
+#ifdef USE_FOG
+if(uLK[4].w>.5){vec3 hw=cameraPosition+vFogV,s0=reflectedLight.directSpecular;for(int i=0;i<4;i++){vec3 hd=hw-uHL[i*2].xyz;vec3 hc=lampAt(i,hd);if(i==0&&uLK[9].z>.5&&hc.r>.002)hc*=lampDark(hw-hd/max(length(hd),.01)*(.10+.006*length(hd)));if(hc.r>.002){directLight.color=hc;directLight.direction=normalize((viewMatrix*vec4(normalize(-normalize(hd)+vec3(0.,.30,0.)),0.)).xyz);RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);}}
+vec3 sc=searchAt(hw);if(sc.r>.002){directLight.color=sc;directLight.direction=normalize((viewMatrix*vec4(normalize(uHL[8].xyz-hw),0.)).xyz);RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);}
+s0=max(reflectedLight.directSpecular-s0,0.);reflectedLight.directSpecular+=s0/(1.+s0*.9)-s0;}
+#endif`;
+for (const k in T.ShaderLib) if (T.ShaderLib[k].uniforms?.fogDensity) Object.assign(share(T.ShaderLib[k].uniforms), { uLS: { value: lampD }, uLM: { value: LM } });
 T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogV;\n#endif';
 T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogV=(vec4(mvPosition.xyz,0.)*viewMatrix).xyz;\n#endif';
-T.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\nvarying vec3 vFogV;uniform float fogDensity;uniform vec3 fogColor;\n' + CSUN + HAZE + CLOUD + `
+T.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\nvarying vec3 vFogV;uniform float fogDensity;uniform vec3 fogColor;\n' + CSUN + HAZE + CLOUD + BEAM + `
+uniform highp sampler2DShadow uLS;uniform mat4 uLM;float lampDark(vec3 w){vec4 c=uLM*vec4(w,1.);if(c.w<.4)return 1.;c.xyz/=c.w;if(c.x<=.002||c.x>=.998||c.y<=.002||c.y>=.998||c.z>=1.)return 1.;vec2 e=vec2(.0011,.0022);return .25*(texture(uLS,c.xyz+vec3(e.x,e.y*.4,0.))+texture(uLS,c.xyz+vec3(-e.x,-e.y*.4,0.))+texture(uLS,c.xyz+vec3(-e.x*.4,e.y,0.))+texture(uLS,c.xyz+vec3(e.x*.4,-e.y,0.)));}
 vec3 bumpN(vec3 n,float h,float k){vec3 sx=dFdx(vFogV),sy=dFdy(vFogV);vec3 w=normalize((vec4(n,0.)*viewMatrix).xyz);vec3 r1=cross(sy,w),r2=cross(w,sx);float dt=dot(sx,r1);vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2)*k;return normalize((viewMatrix*vec4(normalize(abs(dt)*w-g),0.)).xyz);}
-float sunVis=0.;float hazeAmt(vec3 v,float cy){float d=length(v),k=v.y/170.;float t=abs(k)<.001?1.:(1.-exp(-k))/k;return 1.-exp(-d*fogDensity*(.32+exp(-(cy-290.)/170.)*t));}
+float sunVis=0.;float hazeAmt(vec3 v,float cy){float d=length(v),k=v.y/uLK[2].x;float t=abs(k)<.001?1.:(1.-exp(-k))/k;return 1.-exp(-d*fogDensity*(uLK[1].w+uLK[0].w*exp(-(cy-uLK[2].y)/uLK[2].x)*t));}
 #endif`;
 T.ShaderChunk.fog_fragment = '#ifdef USE_FOG\n{float ff=hazeAmt(vFogV,cameraPosition.y);gl_FragColor.rgb=mix(gl_FragColor.rgb,haze(vFogV),ff);}\n#endif';
 
@@ -79,7 +114,7 @@ const canvas = (w, h, f) => { const c = document.createElement('canvas'); c.widt
 // cut-out pictures of leaves: spread the leaf colour under the clear pixels, or every edge gets a dark outline
 const cutout = (t, parts) => { const c = t.image, w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, o = new Uint8Array(d), q = w / parts; for (let p = 0; p < parts; p++) { let r = 0, g = 0, b = 0, n = 0; for (let y = 0; y < h; y += 2) for (let x = p * q; x < (p + 1) * q; x += 2) { const k = (y * w + x) * 4; if (d[k + 3] > 240) { r += d[k]; g += d[k + 1]; b += d[k + 2]; n++; } } r /= n; g /= n; b /= n; for (let y = 0; y < h; y++) for (let x = p * q; x < (p + 1) * q; x++) { const k = (y * w + x) * 4, a = d[k + 3] / 255; if (a < .98) { const e = a * a; o[k] = r + (d[k] - r) * e; o[k + 1] = g + (d[k + 1] - g) * e; o[k + 2] = b + (d[k + 2] - b) * e; } } }
   const f = new Uint8Array(o.length); for (let y = 0; y < h; y++) f.set(o.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4); const u = new T.DataTexture(f, w, h); u.colorSpace = T.SRGBColorSpace; u.magFilter = T.LinearFilter; u.minFilter = T.LinearMipmapLinearFilter; u.generateMipmaps = true; u.anisotropy = 4; u.needsUpdate = true; return u; };
-const soft = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;').replace('#include <opaque_fragment>','{vec3 vd=normalize(vFogV);float bk=pow(max(dot(vd,uSun),0.),3.);outgoingLight+=diffuseColor.rgb*vec3(1.75,1.5,.80)*(.05+bk*.85)*sunVis;}\n#include <opaque_fragment>'); }; // same shading on both sides of a leaf
+const soft = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;').replace('#include <opaque_fragment>',`{vec3 vd=normalize(vFogV);float bk=pow(max(dot(vd,uSun),0.),3.);outgoingLight+=diffuseColor.rgb*vec3(1.75,1.5,.80)*(.05+bk*.85)*sunVis*uLK[2].z;}\n#include <opaque_fragment>`); }; // same shading on both sides of a leaf
 // adds world position, noise and the land textures to a built-in material
 let dressN = 0;
 function dress(m, U, vary, pars, colour, more) {
@@ -98,29 +133,42 @@ export function makeSolids(list) {
 export async function makeWorld(R, scene, trk, step, land) {
   farPlace(trk.C.far);
   const { n, ds, X, Z, TX, TZ, WL, WR, K, s0, s1 } = trk, { D, near, far } = land, noise = noiseTex(), W = { update: [] }, H = trk.H; W.H = H;
-  scene.fog = new T.FogExp2('#9fb4cc', .000105);
+  scene.fog = new T.FogExp2('#9fb4cc', L.fog);
 
   // ---------- sky, drawn once into a texture
   const { P, leaf: leafT, sky: skyT } = await photos();
   // a photograph of a real low sun behind thin cloud, turned so its sun sits where ours does and warmed towards the last hour
+  const SKYF = [
+    'c+=vec3(1.,.48,.15)*(pow(s,6.)*.12+pow(s,60.)*.7+pow(s,500.)*4.);return mix(c,haze(d),exp(-y*y*60.)*.85+exp(-y*40.)*.15);',
+    'float l=dot(c,vec3(.3,.5,.2));c=mix(vec3(.50,.58,.70),vec3(1.02,.96,.88),smoothstep(.15,1.3,l));c+=vec3(1.,.70,.42)*(pow(s,5.)*.35+pow(s,40.)*.9);return mix(c,haze(d),exp(-y*y*22.)*.9+exp(-y*24.)*.1);',
+    'float l=dot(c,vec3(.3,.5,.2)),r=smoothstep(.05,1.5,l);vec2 e=d.xz/(y+.14);float w=.5+.5*sin(e.x*1.7+2.*sin(e.y*.9))*sin(e.y*1.3+e.x*.6);c=mix(vec3(.115,.140,.170),vec3(.46,.50,.54),r*.75+w*.25);c*=1.-.35*smoothstep(.25,.9,y);return mix(c,haze(d),exp(-y*y*34.)*.92+exp(-y*30.)*.08);',
+    'float l=dot(c,vec3(.3,.5,.2)),r=smoothstep(.12,1.4,l),az=max(dot(normalize(vec2(d.x,d.z)+1e-5),normalize(uSun.xz)),0.);vec3 g=mix(vec3(.10,.17,.33),vec3(.022,.045,.125),smoothstep(0.,.75,y));vec3 h=mix(vec3(.17,.17,.27),vec3(1.30,.46,.17),pow(az,2.5));g=mix(g,h,exp(-y*mix(7.,5.,az)));g=mix(g,mix(vec3(.075,.085,.14),vec3(1.05,.30,.17),pow(az,2.)*exp(-y*2.6)),r*.72);return mix(g,haze(d),exp(-y*y*400.)*.7);',
+    'float l=dot(c,vec3(.3,.5,.2)),r=smoothstep(.25,1.5,l);vec3 g=mix(vec3(.020,.032,.058),vec3(.004,.008,.020),smoothstep(0.,.6,y));vec3 q3=floor(d*260.);float n=fract(sin(dot(q3,vec3(12.99,78.23,37.72)))*43758.5453);vec3 f=fract(d*260.)-.5;g+=vec3(.8,.9,1.)*step(.9968,n)*exp(-dot(f,f)*14.)*(n-.9968)*160.*(1.-r)*smoothstep(.02,.25,y);g+=vec3(.55,.68,1.)*(pow(s,12.)*.030+pow(s,160.)*.10);g=mix(g,vec3(.020,.028,.044)+vec3(.13,.15,.19)*pow(s,8.),r*.65);return mix(g,haze(d),exp(-y*y*70.)*.8);',
+    'float l=dot(c,vec3(.3,.5,.2)),r=smoothstep(.1,1.5,l);c=mix(vec3(.007,.010,.017),vec3(.024,.030,.042),r);return mix(c,haze(d),exp(-y*y*34.)*.9);'];
   const skyF = `${CSUN}${HAZE} uniform sampler2D K;
+    vec3 skyK(int k,vec3 d,vec3 c,float y,float s){${SKYF.map((f, i) => (i < 5 ? `if(k==${i}){` : '{') + f + '}').join('\n')}}
     vec3 sky(vec3 d){float y=max(d.y,0.),s=max(dot(d,uSun),0.);vec2 u=vec2((atan(d.z,d.x)-${Math.atan2(SUN.z, SUN.x).toFixed(5)})/6.2831853+.5,asin(min(y,1.))/1.5707963);u.y=max(u.y,.004);
-      vec3 q=textureLod(K,u,0.).rgb;vec3 c=q*q*sqrt(q)*4.;
-      c+=vec3(1.,.48,.15)*(pow(s,6.)*.12+pow(s,60.)*.7+pow(s,500.)*4.);return mix(c,haze(d),exp(-y*y*60.)*.85+exp(-y*40.)*.15);}`;
-  const eq = new T.WebGLRenderTarget(2048, 1024, { type: T.HalfFloatType, depthBuffer: false }); eq.texture.wrapS = T.RepeatWrapping;
-  { const m = new T.ShaderMaterial({ uniforms: { K: { value: skyT } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `varying vec2 v;${skyF}void main(){float a=(v.x-.5)*6.2831853,e=(v.y-.5)*3.14159265;gl_FragColor=vec4(sky(vec3(cos(a)*cos(e),sin(e),sin(a)*cos(e))),1.);}`, depthTest: false });
-    const s = new T.Scene(); s.add(new T.Mesh(new T.PlaneGeometry(2, 2), m)); s.children[0].frustumCulled = false; const o = R.toneMapping; R.toneMapping = T.NoToneMapping; R.setRenderTarget(eq); R.render(s, new T.Camera()); R.setRenderTarget(null); R.toneMapping = o; }
+      vec3 q=textureLod(K,u,0.).rgb;vec3 c=q*q*sqrt(q)*4.;vec3 a=skyK(int(uLK[5].x+.5),d,c,y,s);return uLK[5].z>0.?mix(a,skyK(int(uLK[5].y+.5),d,c,y,s),uLK[5].z):a;}`;
+  // the same sky unrolled into a picture for windows and paint to reflect, drawn again as the weather moves on
+  const full = (u, f) => { const s = new T.Scene(), m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: u, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: f, depthTest: false, depthWrite: false })), c = new T.Camera(); m.frustumCulled = false; s.add(m); return to => { const o = R.toneMapping, t = R.getRenderTarget(); R.toneMapping = T.NoToneMapping; R.setRenderTarget(to); R.render(s, c); R.setRenderTarget(t); R.toneMapping = o; }; };
+  const eq = new T.WebGLRenderTarget(1024, 512, { type: T.HalfFloatType, depthBuffer: false }); eq.texture.wrapS = T.RepeatWrapping;
+  const drawSky = full(share({ K: { value: skyT } }), `varying vec2 v;${skyF}void main(){float a=(v.x-.5)*6.2831853,e=(v.y-.5)*3.14159265;gl_FragColor=vec4(sky(vec3(cos(a)*cos(e),sin(e),sin(a)*cos(e))),1.);}`);
   const SKY = 'uniform sampler2D S;vec3 skyT(vec3 d){return texture2D(S,vec2(atan(d.z,d.x)/6.2831853+.5,asin(clamp(d.y,-1.,1.))/3.14159265+.5)).rgb;}';
-  const dome = new T.Mesh(new T.SphereGeometry(20000, 48, 24), new T.ShaderMaterial({ uniforms: { K: { value: skyT } }, side: T.BackSide, depthWrite: false, fog: false,
+  const dome = new T.Mesh(new T.SphereGeometry(20000, 48, 24), new T.ShaderMaterial({ uniforms: share({ K: { value: skyT } }), side: T.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z=gl_Position.w*.999999;}',
-    fragmentShader: `varying vec3 d;${skyF}void main(){vec3 q=normalize(d);vec3 c=sky(q);float s=dot(q,uSun);c+=vec3(26.,15.,6.)*smoothstep(.9996,.99985,s);gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` }));
+    fragmentShader: `varying vec3 d;${skyF}void main(){vec3 q=normalize(d);vec3 c=sky(q);float s=dot(q,uSun);c+=uLK[6].xyz*smoothstep(.9996,.99985,s);gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` }));
   dome.frustumCulled = false; dome.renderOrder = -5; scene.add(dome); W.dome = dome;
   { // reflections for the car: the same sky over moorland and road
-    const s = new T.Scene(), d2 = new T.Mesh(new T.SphereGeometry(100, 48, 24), new T.ShaderMaterial({ uniforms: { S: { value: eq.texture }, N: { value: noise } }, side: T.BackSide, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 d;uniform sampler2D N;${CSUN}${HAZE}${SKY}void main(){vec3 q=normalize(d);float a=atan(q.z,q.x);float ridge=.01+.07*texture2D(N,vec2(a*.05,.3)).b;vec3 c=skyT(q);c+=vec3(60.,32.,13.)*smoothstep(.994,.9985,dot(q,uSun));vec3 g=mix(vec3(.10,.07,.04),vec3(.055,.038,.04),texture2D(N,vec2(a*.08,q.y*.3)).b);if(q.y<ridge)c=mix(g,haze(q)*.6,.3);if(q.y<-.03)c=mix(c,vec3(.085,.083,.082),smoothstep(-.03,-.25,q.y));gl_FragColor=vec4(c,1.);}` }));
-    s.add(d2); const pm = new T.PMREMGenerator(R); scene.environment = pm.fromScene(s, 0, 1, 200, { size: 512 }).texture; scene.environmentIntensity = .95; }
-  const sun = new T.DirectionalLight('#ffc387', 7.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 10, far: 480 }); sun.shadow.bias = -.0012; sun.shadow.normalBias = .075; scene.add(sun, sun.target); W.sun = sun;
-  scene.add(new T.HemisphereLight('#9fb0cf', '#74664f', 2.95));
+    const s = new T.Scene(), d2 = new T.Mesh(new T.SphereGeometry(100, 48, 24), new T.ShaderMaterial({ uniforms: share({ S: { value: eq.texture }, N: { value: noise } }), side: T.BackSide, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `varying vec3 d;uniform sampler2D N;${CSUN}${HAZE}${SKY}void main(){vec3 q=normalize(d);float a=atan(q.z,q.x);float ridge=.01+.07*texture2D(N,vec2(a*.05,.3)).b;vec3 c=skyT(q);c+=uLK[7].xyz*smoothstep(.994,.9985,dot(q,uSun));vec3 g=mix(vec3(.10,.07,.04),vec3(.055,.038,.04),texture2D(N,vec2(a*.08,q.y*.3)).b)*uLK[5].w;if(q.y<ridge)c=mix(g,haze(q)*.6,.3);if(q.y<-.03)c=mix(c,vec3(.085,.083,.082)*uLK[5].w,smoothstep(-.03,-.25,q.y));gl_FragColor=vec4(c,1.);}` }));
+    s.add(d2); const pm = new T.PMREMGenerator(R), envs = new Map(), U = { A: { value: null }, B: { value: null }, k: { value: 0 } }; let env = null, blend = null, was = '';
+    const envOf = k => { if (!envs.has(k)) { const { a, b, t } = L; mix(k, k, 0); drawSky(eq); envs.set(k, pm.fromScene(s, 0, 1, 200, { size: 256 }).texture); mix(a, b, t); } return envs.get(k); };
+    W.prep = names => { for (const k of envs.keys()) if (!names.includes(k)) { envs.get(k).renderTarget?.dispose(); envs.delete(k); } for (const k of names) envOf(k); was = ''; };
+    W.env = () => { const id = L.a + L.b + Math.round(L.t * 40); if (id === was) return; const A = envOf(L.a), B = envOf(L.b); was = id; drawSky(eq); if (!env) { env = new T.WebGLRenderTarget(A.image.width, A.image.height, { type: T.HalfFloatType, depthBuffer: false, generateMipmaps: false }); env.texture.mapping = T.CubeUVReflectionMapping; blend = full(U, 'varying vec2 v;uniform sampler2D A,B;uniform float k;void main(){gl_FragColor=mix(textureLod(A,v,0.),textureLod(B,v,0.),k);}'); scene.environment = env.texture; } U.A.value = A; U.B.value = B; U.k.value = L.t; blend(env); }; }
+  const sun = new T.DirectionalLight('#fff', L.sunI); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 10, far: 480 }); sun.shadow.bias = -.0012; sun.shadow.normalBias = .075; scene.add(sun, sun.target); W.sun = sun;
+  const hemi = new T.HemisphereLight('#fff', '#fff', 1); scene.add(hemi);
+  W.look = (a, b, t) => { mix(a, b, t); W.env(); sun.color.fromArray(L.sunC); sun.intensity = L.sunI; sun.shadow.autoUpdate = L.sun > 0; hemi.color.fromArray(L.hs); hemi.groundColor.fromArray(L.hg); hemi.intensity = L.hi; scene.fog.density = L.fog; scene.environmentIntensity = L.env; W.lampM?.color.setRGB(.05 + 15 * L.street, .05 + 9.5 * L.street, .05 + 4.6 * L.street); };
+  W.look('film', 'film', 0); W.aim = lampShadow(scene);
   await step(.1);
 
   // ---------- land textures: cover (heather, moor grass, wood, bracken), shape (normals, hill shadow, rock) and painted lanes
@@ -131,7 +179,7 @@ export async function makeWorld(R, scene, trk, step, land) {
     W.treeNear = (x, z, r) => D.trees.some(t => Math.abs(t[0] - x) < r && Math.abs(t[1] - z) < r);
     W.shade = (x, z) => { const i = Math.round((x - near.x0) / 8), j = Math.round((z - near.z0) / 8); return i < 0 || j < 0 || i >= LW || j >= LH ? 1 : sh[j * LW + i]; };
     for (let j = 0; j < LH; j++) for (let i = 0; i < LW; i++) { const k = j * LW + i, gx = (hh[j * LW + Math.min(LW - 1, i + 1)] - hh[j * LW + Math.max(0, i - 1)]) / 16, gz = (hh[Math.min(LH - 1, j + 1) * LW + i] - hh[Math.max(0, j - 1) * LW + i]) / 16, q = 1 / Math.hypot(gx, 1, gz); shp[k * 4] = 127.5 - gx * q * 127; shp[k * 4 + 1] = 127.5 - gz * q * 127; shp[k * 4 + 2] = sh[k] * 255; shp[k * 4 + 3] = near.c[k] === 5 ? 255 : 0; } }
-  { const t0 = performance.now(); W.farS = farMap(D, trk, near, H); W.farMs = performance.now() - t0; }
+  { const t0 = performance.now(); W.lampPosts = streetLamps(D, trk); W.farS = farMap(D, trk, near, H, W.lampPosts); W.farMs = performance.now() - t0; }
   const dtex = (d, w, h) => { const t = new T.DataTexture(d, w, h); t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
   const [PX, PZ, PS, pw, ph, SW, SH] = trk.C.paint, pc = document.createElement('canvas'); pc.width = pw; pc.height = ph;
   { const g = pc.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, pw, ph); g.setTransform(1 / PS, 0, 0, 1 / PS, -PX / PS, -PZ / PS); g.lineJoin = g.lineCap = 'round'; g.globalCompositeOperation = 'lighter';
@@ -142,7 +190,7 @@ export async function makeWorld(R, scene, trk, step, land) {
   const sd2 = sc.getContext('2d').getImageData(0, 0, SW, SH).data; W.treeShade = (x, z) => { const i = Math.round((x - PX) * SW / (pw * PS)), j = Math.round((z - PZ) * SW / (pw * PS)); return i < 0 || j < 0 || i >= SW || j >= SH ? 1 : sd2[(j * SW + i) * 4] / 255; };
   const paint = new T.CanvasTexture(pc); paint.flipY = false; paint.anisotropy = 4;
   const LU = { N: { value: noise }, CV: { value: dtex(cov, LW, LH) }, SH: { value: dtex(shp, LW, LH) }, PT: { value: paint }, P: { value: P } };
-  const LANDF = `varying vec3 vW;uniform sampler2D N,CV,SH,PT;${PHOTO}float gShade,gBump;vec3 gN;
+  const LANDF = `varying vec3 vW;uniform sampler2D N,CV,SH,PT;${PHOTO}float gShade,gBump,gH=0.,gPv=0.;vec3 gN;
     vec3 landCol(vec3 p,float dist){
       vec4 a=texture2D(N,p.xz*.29),b=texture2D(N,p.xz*.041),c=texture2D(N,p.xz*.0067),e=texture2D(N,p.xz*.0011+.37);
       vec2 w=(vec2(b.g,texture2D(N,p.zx*.041+.4).g)-.5)*22.+(vec2(c.g,texture2D(N,p.zx*.0067+.4).g)-.5)*34.;
@@ -155,16 +203,16 @@ export async function makeWorld(R, scene, trk, step, land) {
       vec3 hea=mix(vec3(.076,.068,.040),vec3(.150,.100,.126),smoothstep(.36,.68,b.g*.5+a.g*.3+c.b*.25)*.85);hea=mix(hea,vec3(.115,.105,.045),smoothstep(.50,.66,c.g*.6+b.b*.4)*.65);
       vec3 brk=mix(vec3(.060,.105,.022),vec3(.170,.120,.035),smoothstep(.4,.65,b.b));vec3 wood=vec3(.030,.043,.016)*(.7+.7*b.g);
       vec3 col=past*(1.-min(1.,k.r+k.g+k.b+k.a))+hea*k.r+straw*k.g+wood*k.b+brk*k.a;col*=mix(.66+g*.68,.38+g*1.22,clamp(k.r+k.g*.7,0.,1.));
-      if(dist<260.){float wl=clamp(k.r+k.g+k.b+k.a,0.,1.);vec3 d1=ph(p.xz*.47,1.).rgb,d2=ph(p.xz*.31+b.rg*.05,2.).rgb;vec3 dt=mix(d1,d2,wl)*4.55;dt=mix(dt,dt*dt*.8+.12,.55);col*=mix(dt,vec3(1.),smoothstep(150.,260.,dist));}col*=mix(vec3(1.),ph(p.zx*.083,2.).rgb*4.55,.55);
+      if(dist<260.){float wl=clamp(k.r+k.g+k.b+k.a,0.,1.);vec4 d1=ph(p.xz*.47,1.),d2=ph(p.xz*.31+b.rg*.05,2.);vec3 dt=mix(d1.rgb,d2.rgb,wl)*4.55;float hh=mix(d1.a,d2.a,wl);if(dist<30.){vec4 f1=ph(p.zx*1.31+.37,1.);dt*=mix(vec3(1.),f1.rgb*4.2*(.55+.9*f1.a),smoothstep(30.,6.,dist)*.65);hh+=(f1.a-.5)*.35*smoothstep(30.,6.,dist);}gH=hh;dt*=mix(1.,.55+1.35*hh,smoothstep(130.,20.,dist));dt=mix(dt,dt*dt*.8+.12,.55);col*=mix(dt,vec3(1.),smoothstep(150.,260.,dist));}col*=mix(vec3(1.),ph(p.zx*.083,2.).rgb*4.55,.55);
       gBump=(k.r*1.+k.g*.6+k.b*2.2+k.a*.8+.15);
       vec4 pt=texture2D(PT,(p.xz-vec2(${PX}.,${PZ}.))/vec2(${(pw * PS).toFixed(1)},${(ph * PS).toFixed(1)}));if(p.x<${PX}.||p.x>${(PX + pw * PS).toFixed(1)}||p.z<${PZ}.||p.z>${(PZ + ph * PS).toFixed(1)})pt=vec4(0.);
-      float n2=(b.g-.5)*.25+(a.g-.5)*.2;col=mix(col,vec3(.028,.030,.026)+vec3(.10,.12,.15)*.35,smoothstep(.42,.62,pt.b+n2));col=mix(col,vec3(.215,.180,.130)*(.6+g*.8),smoothstep(.4,.6,pt.g+n2));col=mix(col,vec3(.090,.086,.082)*(.6+g*.8),smoothstep(.42,.56,pt.r+n2*.5));gBump*=1.-smoothstep(.2,.5,pt.r+pt.g+pt.b);
+      float n2=(b.g-.5)*.25+(a.g-.5)*.2;col=mix(col,vec3(.028,.030,.026)+vec3(.10,.12,.15)*.35,smoothstep(.42,.62,pt.b+n2));col=mix(col,vec3(.215,.180,.130)*(.6+g*.8),smoothstep(.4,.6,pt.g+n2));col=mix(col,vec3(.090,.086,.082)*(.6+g*.8),smoothstep(.42,.56,pt.r+n2*.5));gPv=smoothstep(.2,.5,pt.r+pt.g+pt.b);gBump*=1.-gPv;if(gPv<.5&&dist<900.){vec4 m1=ph(p.xz*.061+b.gr*.05,2.);col*=mix(1.,(.52+1.15*m1.a),smoothstep(900.,250.,dist)*smoothstep(12.,60.,dist)*.8);}
       return col;}`;
   const nrm = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `
       {float nd=length(vFogV);vec3 wn=normalize((vec4(normal,0.)*viewMatrix).xyz);if(uLod>.5&&dot(gN,gN)>.1)wn=normalize(mix(gN,wn,.15));
       float f1=smoothstep(900.,80.,nd),f2=smoothstep(90.,8.,nd);vec2 q=vW.xz*.052;float h0=texture2D(N,q).g;vec2 g2=vec2(texture2D(N,q+vec2(.004,0.)).g-h0,texture2D(N,q+vec2(0.,.004)).g-h0)*2.8*f1;q=vW.xz*.29;h0=texture2D(N,q).r;g2+=vec2(texture2D(N,q+vec2(.004,0.)).r-h0,texture2D(N,q+vec2(0.,.004)).r-h0)*1.5*f2;
-      wn=normalize(wn-vec3(g2.x,0.,g2.y)*gBump);normal=normalize((viewMatrix*vec4(wn,0.)).xyz);}`).replace('#include <lights_fragment_begin>', 'float keep=gShade;\n#include <lights_fragment_begin>\nreflectedLight.directDiffuse*=keep;'); };
-  const landMat = lod => dress(new T.MeshPhongMaterial({ shininess: 0, specular: 0 }), { ...LU, uLod: { value: lod } }, ['varying vec3 vW;varying float vUp;', 'vW=position;vUp=normal.y;'], 'uniform float uLod;varying float vUp;' + LANDF, `diffuseColor.rgb=landCol(vW,length(vFogV));
+      wn=normalize(wn-vec3(g2.x,0.,g2.y)*gBump);normal=normalize((viewMatrix*vec4(wn,0.)).xyz);if(nd<34.&&gPv<.9)normal=bumpN(normal,gH,.11*smoothstep(34.,8.,nd)*(1.-gPv));}`).replace('#include <lights_fragment_begin>', 'float keep=gShade;\n#include <lights_fragment_begin>\nreflectedLight.directDiffuse*=keep;'); };
+  const landMat = lod => dress(new T.MeshPhongMaterial({ shininess: 0, specular: 0 }), { ...LU, uLod: { value: lod } }, ['varying vec3 vW;varying float vUp;', 'vW=position;vUp=normal.y;'], 'uniform float uLod;varying float vUp;' + LANDF, `diffuseColor.rgb=landCol(vW,length(vFogV))*(1.-.28*uLK[3].x);
       {float up=uLod>.5&&dot(gN,gN)>.1?gN.y:vUp;vec4 r=texture2D(N,vec2(vW.x+vW.z,vW.y*2.6)*.045),r2=texture2D(N,vec2(vW.x-vW.z,vW.y*3.)*.21);vec3 rock=ph(vec2(vW.x+vW.z,vW.y*1.4)*.19,3.).rgb*(.55+r.g*.9);diffuseColor.rgb=mix(diffuseColor.rgb,rock,smoothstep(.83,.66,up+(r.b-.5)*.2));}`, nrm);
   const LMF = landMat(1), LMN = landMat(0);
 
@@ -189,7 +237,7 @@ export async function makeWorld(R, scene, trk, step, land) {
   const strip = (stations, i0, i1, stp, make) => { const P = [], A = [], I = []; let rows = 0; for (let q = i0; ; q += stp) { if (q > i1) q = i1; for (let k = 0; k < stations; k++) { const v = make(q, k); P.push(v[0], v[1], v[2]); A.push(v[3] || 0, v[4] || 0, v[5] || 0); } rows++; if (q >= i1) break; } for (let r = 0; r < rows - 1; r++) for (let k = 0; k < stations - 1; k++) { const a = r * stations + k, b = a + 1, c = a + stations, d = c + 1; I.push(a, b, c, b, d, c); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('aux', new T.Float32BufferAttribute(A, 3)); g.setIndex(I); g.computeVertexNormals(); return g; };
   const CH = 90, sect = f => { for (let i = 0; i < n; i += CH) f(i, Math.min(n, i + CH)); }, ix = trk.ix;
   const AUX = ['attribute vec3 aux;varying vec3 vA;', 'vA=aux;'];
-  const roadMat = dress(new T.MeshStandardMaterial({ color: '#ffffff', roughness: .86, metalness: 0, envMapIntensity: 1 }), { ...LU }, ['attribute vec3 aux;varying vec3 vA;varying vec3 vW;', 'vA=aux;vW=position;'], `varying vec3 vA,vW;uniform sampler2D N,SH;${PHOTO}float wet,gShade,damp,gVerge;vec4 rp;
+  const roadMat = dress(new T.MeshStandardMaterial({ color: '#ffffff', roughness: .86, metalness: 0, envMapIntensity: 1 }), { ...LU }, ['attribute vec3 aux;varying vec3 vA;varying vec3 vW;', 'vA=aux;vW=position;'], `varying vec3 vA,vW;uniform sampler2D N,SH;${PHOTO}float wet,gShade,damp,gVerge,wetA=0.;vec4 rp;
       float band(float x,float c,float w){float f=fwidth(x)+.004;return smoothstep(w+f,w-f,abs(x-c))*clamp(w*2./f,0.,1.);}`, `
       float L=vA.x,s=vA.y;vec2 q=vec2(L,s);vec4 a=texture2D(N,q*.62),b=texture2D(N,q*vec2(.12,.035)),c=texture2D(N,q*vec2(.021,.0061));gShade=texture2D(SH,(vW.xz-vec2(${(near.x0 - 4).toFixed(1)},${(near.z0 - 4).toFixed(1)}))/vec2(${(LW * 8).toFixed(1)},${(LH * 8).toFixed(1)})).b;
       rp=ph(q*1.05,0.);vec4 rp2=ph(q*.23+.3,0.);float grain=rp.a;vec3 col=vec3(.108,.105,.099)*mix(vec3(1.),rp.rgb*4.55,.62)*(.80+b.g*.42)*mix(1.,rp2.g*4.55,.42);col*=.84+.32*c.b;
@@ -202,8 +250,8 @@ export async function makeWorld(R, scene, trk, step, land) {
       ${D.feat.grid.map(g => `if(abs(s-${g}.)<1.6){float r=fract((s-${g}.)/.18);col=mix(vec3(.012),vec3(.23,.22,.21),smoothstep(.42,.5,r)*smoothstep(1.,.92,r));m=0.;}`).join('')}
       if(abs(s-${s1.toFixed(1)})<.8){float q=mod(floor(L/.4)+floor((s-${s1.toFixed(1)})/.4),2.);col=mix(vec3(.02),vec3(.42,.41,.39),q)*(.7+grain*.5);m=0.;}
       if(abs(s-${s0.toFixed(1)})<.22)m=1.;{float u=(${s0.toFixed(1)}-4.3-s)/7.5,k=floor(u+.5);if(u>-.2&&k<7.5&&k>=0.){float side=mod(k,2.)>.5?1.75:-1.75,ds=(u-k)*7.5;if(abs(ds)<.07&&abs(L-side)<1.05||abs(abs(L-side)-1.05)<.07&&ds>-.07&&ds<1.3)m=1.;}}
-      col=mix(col,vec3(.46,.45,.42)*(.75+grain*.35),clamp(m,0.,1.)*wear);{float pud=texture2D(N,vec2(L*.055+.3,s*.021)).g*.62+c.g*.38;float low=exp(-pow(l1-.75,2.)*5.)*.05+smoothstep(2.7,3.5,abs(L))*.05;damp=smoothstep(.65,.70,pud+low+(a.g-.5)*.05);float film=smoothstep(.57,.68,pud+low);col*=1.-.42*film;wet=mix(1.-.18*exp(-l1*l1*3.),.62,film);wet=mix(wet,.07,damp);wet=mix(wet,1.16,gVerge);}
-      diffuseColor.rgb=col;`, s => { s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness*wet;').replace('#include <normal_fragment_maps>', `
+      col=mix(col,vec3(.46,.45,.42)*(.75+grain*.35),clamp(m,0.,1.)*wear);{float pud=texture2D(N,vec2(L*.055+.3,s*.021)).g*.62+c.g*.38;float low=exp(-pow(l1-.75,2.)*5.)*.05+smoothstep(2.7,3.5,abs(L))*.05;damp=smoothstep(.65,.70,pud+low+(a.g-.5)*.05);pud+=uLK[3].x*.13;float film=max(smoothstep(.57,.68,pud+low),clamp(uLK[3].x*1.6-.3,0.,1.));col*=1.-.42*film;wet=mix(1.-.18*exp(-l1*l1*3.),.62,film);wet=mix(wet,.07,damp);wet=mix(wet,.30,film*.8*(1.-damp)*smoothstep(.45,.75,uLK[3].x));wet=mix(wet,1.16,gVerge);wetA=(film*uLK[3].x*.55*(.7+.5*rp.a)+damp*.6)*(1.-gVerge);}
+      diffuseColor.rgb=col;`, s => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a=1.+wetA;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness*wet;').replace('#include <normal_fragment_maps>', `
       {float nd=length(vFogV);if(nd<70.){vec2 e=vec2(.0035,0.);vec2 g2=vec2(ph(q*1.05+e.xy,0.).a-rp.a,ph(q*1.05+e.yx,0.).a-rp.a)*.45*(1.-damp)*smoothstep(70.,5.,nd);normal=normalize(normal+(viewMatrix*vec4(g2.x,0.,g2.y,0.)).xyz);}}`).replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse*=gShade;reflectedLight.directSpecular*=gShade;'); });
   const lat5 = [-HALF - .1, -2.8, -1.2, 0, 1.2, 2.8, HALF + .1];
   sect((a, b) => { const m = new T.Mesh(strip(7, a, b, 1, (i, k) => [...trk.at(i, lat5[k], .004), lat5[k], i * ds, Math.abs(K[ix(i)]) > 1 / 240 ? 1 : 0]), roadMat); m.receiveShadow = true; scene.add(m); });
@@ -217,7 +265,7 @@ export async function makeWorld(R, scene, trk, step, land) {
   // ---------- dry stone walls, hedges and fences
   const BUMP = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', 'normal=bumpN(normal,bH,bS*smoothstep(60.,8.,length(vFogV)));'); };
   const stoneF = `vec4 t2=texture2D(N,vA.xy*.045);vec2 u=vA.xy*.5;float v=step(.5,texture2D(N,vec2(floor(u.x)*.137+.03,.61)).r);vec4 w=ph(u,4.+v);if(vA.z>.5){float c=vA.x/.17+.5*texture2D(N,vec2(floor(vA.x/.17)*.091,.2)).r,f=fract(c),id=texture2D(N,vec2(floor(c)*.073,.33)).r;w=ph(vec2(vA.x*.4+id*3.,vA.y*.7+id*5.),id>.62?11.:3.);float e=smoothstep(0.,.16,f)*smoothstep(1.,.84,f);w.rgb*=(.25+.75*e)*(.7+.6*id);w.a=w.a*.3+e*.7;}
-      vec3 st=w.rgb*1.45*(.72+.56*t2.b);st=mix(st,st*vec3(.72,.90,.50),smoothstep(.48,.72,t2.g)*.8);st*=mix(.55,1.,smoothstep(-.1,.45,vA.y));diffuseColor.rgb=st;bH=w.a;bS=.035;`;
+      vec3 st=w.rgb*1.45*(.72+.56*t2.b);st=mix(st,st*vec3(.72,.90,.50),smoothstep(.48,.72,t2.g)*.8);st*=mix(.55,1.,smoothstep(-.1,.45,vA.y));{float n=length(vFogV);st*=mix(1.,.38+.95*smoothstep(.12,.62,w.a),smoothstep(70.,15.,n));if(n<18.){vec4 f=ph(vA.xy*2.3+.2,3.);st*=mix(1.,.62+.75*f.a,smoothstep(18.,5.,n));w.a+=f.a*.22;}}diffuseColor.rgb=st;bH=w.a;bS=.055;`;
   const wallMat = dress(new T.MeshLambertMaterial(), { N: LU.N, P: LU.P }, AUX, 'varying vec3 vA;uniform sampler2D N;float bH=0.,bS=0.;' + PHOTO, stoneF, BUMP);
   const wallP = [[-.30, -.8], [-.21, 1.02], [-.19, 1.02], [-.15, 1.25], [.15, 1.25], [.19, 1.02], [.21, 1.02], [.30, -.8]];
   const sweep = (pts, prof, mat, cast) => { // pts: [x, ground y, z, distance]; the cross section is swept along them
@@ -238,7 +286,7 @@ export async function makeWorld(R, scene, trk, step, land) {
   // leaves.webp, four across and two down: oak, ash, birch, pine; heather, grass, bracken, seeding moor grass. Bark comes from the photo stack: its u starts at 10 for each kind.
   const uT = { value: 0 }; W.update.push(t => { uT.value = t; });
   // every tree swaps detail level by its own distance, dissolving from one to the next; roadside plants grow in from nothing. uL: where it starts to appear, is all there, starts to go, has gone
-  const uGrow = { value: 100 }, plantMat = (id, trees, uL) => { const m = new T.MeshLambertMaterial({ map: leafT, alphaTest: .42, side: T.DoubleSide, alphaToCoverage: true, vertexColors: trees }); m.customProgramCacheKey = () => id; m.onBeforeCompile = s => { soft(s); s.uniforms.P = LU.P; s.uniforms.uT = uT; if (trees) s.uniforms.uL = uL; else s.uniforms.uG = uGrow;
+  const uGrow = { value: 100 }, plantMat = (id, trees, uL, uG = uGrow) => { const m = new T.MeshLambertMaterial({ map: leafT, alphaTest: .42, side: T.DoubleSide, alphaToCoverage: true, vertexColors: trees }); m.customProgramCacheKey = () => id; m.onBeforeCompile = s => { soft(s); s.uniforms.P = LU.P; s.uniforms.uT = uT; if (trees) s.uniforms.uL = uL; else s.uniforms.uG = uG;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uT;${trees ? 'uniform vec4 uL;varying vec2 vL;' : 'uniform float uG;'}`).replace('#include <begin_vertex>', `#include <begin_vertex>
       {vec3 o=vec3(0.);\n#ifdef USE_INSTANCING\no=instanceMatrix[3].xyz;\n#endif
       float g=.5+.5*sin(uT*.55+o.x*.021+o.z*.017),w=sin(uT*${trees ? '1.7' : '3.1'}+o.x*.37+o.z*.29+position.y*.35)*.6+sin(uT*${trees ? '3.9' : '6.7'}+position.x*1.3+o.z)*.4;transformed.xz+=vec2(.8,.6)*w*g*${trees ? '.0011*position.y*position.y' : '.11*position.y'};
@@ -277,12 +325,15 @@ export async function makeWorld(R, scene, trk, step, land) {
     if (l < HALF + 1.5) { if (rnd() < .12) continue; k = 0; } else if (c === 1) k = f > .24 ? 1 : 0; else if (c === 2 || c === 4) k = f > .82 ? 1 : 0; else if (c === 8) k = 2; else if (c === 3) { if (f < .5) continue; k = 2; } else { if (rnd() < .45 || c === 6) continue; k = 0; }
     sets[k].push([x, H(x, z) - .05, z, rnd() * 6.28, (.45 + rnd() ** 2 * .95) * (l < HALF + 1.5 ? .58 : c === 0 ? .6 : 1), c]); }
   sets.forEach((L, k) => { for (const m of inst(scene, KG[k], tuftM, L, (o, e, c) => { o.rotation.y = e[3]; const s = e[4] * (k === 1 ? 1.15 : 1); o.scale.set(s, s * (.7 + (e[3] % 1) * .55), s); c.used = 1; const v = .62 + (e[3] * 3 % 1) * .42; if (k === 0 && (e[5] === 0 || e[5] === 3)) c.setRGB(v * .62, v * .84, v * .56); else if (k === 1) c.setRGB(v * 1.25, v * 1.2, v * 1.25); else if (k === 2) c.setRGB(v * 1.0, v * 1.0, v * .9); else { const w = (e[3] * 11) % 1; c.setRGB(v * (1.12 + w * .38), v * (1.05 + w * .22), v * (1.06 + w * .24)); } }, 3, 90)) W.tufts.push(m); });
+  { // short grass on the verge, only close by, so the ground under the camera has blades and not just a picture of them
+    const g = clump(.70, .27, [5, 5], 2), uN = { value: 40 }, m = plantMat('blade', false, null, uN), L = [], N = matchMedia('(pointer:coarse)').matches ? 18 : 30; for (let i = 0; i < n; i++) for (let q = 0; q < N; q++) { const sd = q % 2 ? 1 : -1, w = sd < 0 ? WL[i] : WR[i], ty = (sd < 0 ? trk.tl : trk.tr)[i], l = HALF + .10 + rnd() ** 1.3 * 6; if (l > trk.room[sd < 0 ? 0 : 1][i] || ty && l > w - .3) continue; const u = rnd(), x = X[i] - TZ[i] * sd * l + TX[i] * u * ds, z = Z[i] + TX[i] * sd * l + TZ[i] * u * ds; if (l > HALF + 1 && bare(x, z)) continue; L.push([x, H(x, z) - .03, z, rnd() * 6.28, .55 + rnd() * .6, near.cls(x, z)]); }
+    W.blades = inst(scene, g, m, L, (o, e, c) => { o.rotation.y = e[3]; o.scale.setScalar(e[4]); c.used = 1; const v = .55 + (e[3] * 3 % 1) * .35, dry = e[5] === 1 || e[5] === 2; c.setRGB(v * (dry ? 1.1 : .95), v * (dry ? 1.05 : 1.35), v * (dry ? .8 : .55)); }, 3, 45); }
   await step(.82);
 
   // ---------- gritstone edges, boulders
   // a gritstone buttress: rounded, split by level bedding cracks and a few upright joints
   const blockG = (v, sg = [6, 9, 3]) => { const g = new T.BoxGeometry(1, 1, 1, ...sg), P = g.attributes.position, big = sg[0] > 3; for (let i = 0; i < P.count; i++) { let x = P.getX(i), y = P.getY(i), z = P.getZ(i); const bed = (y + .5) * (big ? 4.3 : 1.5) + v * .37, l = Math.floor(bed), f = bed - l, k = 1 + (hash(l, v * 7) - .5) * .34 - .14 * smooth(.70, 1, f) - .10 * smooth(.22, 0, f), c = 1 - .30 * smooth(.25, .5, Math.abs(x)) * smooth(.2, .5, Math.abs(z)), up = 1 - .24 * smooth(.25, .5, y), j = (vn(x * 3.2 + 9 * v + l * 2.7, z * 3 + y * 4) - .5) * .30, h = (vn(x * 2.3 + v * 5, z * 2.3 + 3) - .5) * (big ? .34 : .4); P.setXYZ(i, x * k * c * up + j * .7, y + h * smooth(-.1, .5, y), z * k * c * up + j); } g.computeVertexNormals(); return g; };
-  const rockMat = dress(new T.MeshLambertMaterial(), { N: LU.N, P: LU.P }, ['varying vec3 vR;varying float vU;', 'vec4 rw=instanceMatrix*vec4(transformed,1.);vR=rw.xyz;vU=normalize(mat3(instanceMatrix)*normal).y;'], 'varying vec3 vR;varying float vU;uniform sampler2D N;float bH=0.,bS=0.;' + PHOTO, `{vec4 a=texture2D(N,vec2((vR.x+vR.z)*.11,vR.y*.42)),b=texture2D(N,vR.xz*.09+vR.y*.05);vec2 u=vU>.6?vR.xz:vec2(vR.x+vR.z,vR.y*1.25);vec4 r=ph(u*.23,3.),l=ph(u*.31+.4,11.);float m=smoothstep(.50,.68,b.g+vU*.12);vec3 q=mix(r.rgb*1.35,l.rgb*1.15,m)*(.62+a.g*.75);q=mix(q,vec3(.075,.092,.036)*(.6+l.g*4.),smoothstep(.55,.9,vU+(b.g-.5)*.6)*.7);diffuseColor.rgb=q;bH=mix(r.a,l.a,m)*.6+a.g*.9;bS=.10;}`, BUMP);
+  const rockMat = dress(new T.MeshLambertMaterial(), { N: LU.N, P: LU.P }, ['varying vec3 vR;varying float vU;', 'vec4 rw=instanceMatrix*vec4(transformed,1.);vR=rw.xyz;vU=normalize(mat3(instanceMatrix)*normal).y;'], 'varying vec3 vR;varying float vU;uniform sampler2D N;float bH=0.,bS=0.;' + PHOTO, `{vec4 a=texture2D(N,vec2((vR.x+vR.z)*.11,vR.y*.42)),b=texture2D(N,vR.xz*.09+vR.y*.05);vec2 u=vU>.6?vR.xz:vec2(vR.x+vR.z,vR.y*1.25);vec4 r=ph(u*.23,3.),l=ph(u*.31+.4,11.);float m=smoothstep(.50,.68,b.g+vU*.12);vec3 q=mix(r.rgb*1.35,l.rgb*1.15,m)*(.62+a.g*.75);q=mix(q,vec3(.075,.092,.036)*(.6+l.g*4.),smoothstep(.55,.9,vU+(b.g-.5)*.6)*.7);diffuseColor.rgb=q;bH=mix(r.a,l.a,m)*.6+a.g*.9;bS=.10;float n=length(vFogV);if(n<45.){vec4 f=ph(u*1.35+.1,3.);diffuseColor.rgb*=mix(1.,.55+.85*f.a,smoothstep(45.,12.,n));bH+=f.a*.25;}}`, BUMP);
   const crag = [[], [], []], small = [[], []]; for (const [x, z, a] of D.crags) { const e = .5, nx = Math.sin(a), nz = Math.cos(a), hi = near.at(x + nx * 14, z + nz * 14), lo = near.at(x - nx * 14, z - nz * 14), drop = Math.abs(hi - lo), up = hi > lo ? 1 : -1; if (drop < 3 || trk.near(x, z) >= 0 && Math.abs(trk.where(x, z, trk.near(x, z)).lat) < 8) continue; const top = Math.max(hi, lo), tall = Math.min(17, Math.max(5, drop * .85 + 1.5));
     for (let q = 0; q < 2; q++) { const o = (rnd() - .5) * 2.4 + 1 * up, s = (q - .5) * 3.6 + (rnd() - .5) * 1.5, px = x + nx * o + Math.cos(a) * s, pz = z + nz * o - Math.sin(a) * s, t = tall * (.62 + .30 * vn(px * .03, pz * .03) + rnd() * .34); crag[Math.floor(rnd() * 3)].push([px, top - t * .5 + .6 - rnd() * 1.0, pz, a + (rnd() - .5) * .5, 4.4 + rnd() * 4.2, t, 4.5 + rnd() * 3.5]); }
     if (rnd() < .8) { const o = -up * (7 + rnd() * 22), px = x + nx * o + (rnd() - .5) * 8, pz = z + nz * o + (rnd() - .5) * 8, s = .7 + rnd() ** 2 * 2.6; small[Math.floor(rnd() * 2)].push([px, near.at(px, pz) + s * .15, pz, rnd() * 6.28, s * 1.5, s, s * 1.2, rnd() * .5]); } }
@@ -293,14 +344,18 @@ export async function makeWorld(R, scene, trk, step, land) {
   await step(.9);
   const solids = makeLandmarks({ T, scene, trk, D, near, H, noise, P, PHOTO, BUMP, inst, dress, canvas, rnd, vn, wallMat, rockMat, W, SKY: eq.texture });
   const posts2 = makeEvent({ T, scene, trk, H, noise, inst, dress, canvas, rnd, W, side: D.side, roadMat, solids });
-  W.solid = makeSolids([...solids, ...posts2, ...D.trees.map(([x, z, k, s]) => [x, z, [.34, .22, .13, .20][k] * s, H(x, z) + 4])]);
+  { // the lamp posts themselves, with a head that glows
+    const c = (r0, r1, h, x, y, z, rz = 0) => { const g = new T.CylinderGeometry(r1, r0, h, 7); if (rz) g.rotateZ(rz); g.translate(x, y, z); return g; }, L = W.lampPosts.map(p => [p.x, H(p.x, p.z), p.z, Math.atan2(-p.nz, p.nx)]), turn = (o, e) => { o.rotation.y = e[3]; };
+    const post = mergeGeometries([c(.085, .085, 1.1, 0, .35, 0), c(.05, .035, 4.6, 0, 3.1, 0), c(.03, .025, 1.2, .56, 5.52, 0, 1.36 - Math.PI), new T.BoxGeometry(.52, .09, .20).translate(1.3, 5.68, 0)]), head = new T.BoxGeometry(.40, .03, .15).translate(1.3, 5.62, 0), lit = W.lampM = new T.MeshBasicMaterial({ color: '#000' });
+    inst(scene, post, new T.MeshLambertMaterial({ color: '#2b302e' }), L, turn, true, 420); inst(scene, head, lit, L, turn, false, 420); }
+  W.solid = makeSolids([...solids, ...W.lampPosts.map(p => [p.x, p.z, .09, H(p.x, p.z) + 5]), ...posts2, ...D.trees.map(([x, z, k, s]) => [x, z, [.34, .22, .13, .20][k] * s, H(x, z) + 4])]);
   await step(.97);
 
   const box = new T.Vector3(); let lastS = 1, eye = 1;
   // the one-way course has long straight views, so things too small to see from far off are left out there: posts, then verges, then walls
   const thin = []; if (trk.open) { const own = new Set(W.tiles); for (const o of scene.children) { if (!o.isMesh || own.has(o)) continue; const c = o.isInstancedMesh && o.material.color?.getHexString(), far = c === '6b5b48' || c === '6f7475' ? 900 : o.material === LMN ? 1500 : o.material === wallMat ? 2400 : 0; if (!far) continue; if (!o.isInstancedMesh && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const s = o.isInstancedMesh ? o.boundingSphere : o.geometry.boundingSphere; thin.push([o, s.center, s.radius + far]); } }
   let grow = 0, tr = 0; W.cull = (p, far0, tree0) => { for (const [o, c, r] of thin) o.visible = c.distanceToSquared(p) < r * r; grow += (far0 - grow) * (grow ? .02 : 1); tr += (tree0 - tr) * (tr ? .02 : 1); const far = uGrow.value = grow, a = tr * .5, b = tr * 1.4; LV[0].value.set(-2, -1, a * .72, a); LV[1].value.set(a * .72, a, b * .8, b); LV[2].value.set(b * .8, b, 1e6, 2e6);
-     for (const m of W.tiles) { const s = m.fine.boundingSphere; m.geometry = s.center.distanceTo(p) - s.radius > 420 ? m.coarse : m.fine; } for (const m of W.plants) { const s = m.boundingSphere, d = s.center.distanceTo(p) - s.radius, e = s.center.distanceTo(p) + s.radius, [n, h] = m.lod; n.visible = d < a; h.visible = d < b && e > a * .72; n.castShadow = !W.lean; h.castShadow = !W.lean && !n.visible; } for (const m of W.woods) { const s = m.boundingSphere, d = s.center.distanceTo(p); m.visible = d + s.radius > b * .8 && d - s.radius < 4200; } for (const m of W.tufts) { const s = m.boundingSphere; m.visible = s.center.distanceTo(p) - s.radius < far; } for (const m of W.small) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < 450; for (const m of W.crags) { const near = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < 330; m.visible = near; m.lod.visible = !near; } for (const [m, c, r] of W.houses) m.visible = c.distanceTo(p) - r < 130; for (const m of W.wires || []) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < 120; };
-  W.light = (x, z, dt, own) => { if (own) { lastS = own.s; eye = own.e; } let s = 0; for (const [a, b] of [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]]) s += W.shade(x + a, z + b); s = s / 5 * cloudShade(x, z); lastS += (s - lastS) * Math.min(1, dt * 3); { let t = 0; for (const a of [-14, -7, 0, 7, 14]) for (const b of [-14, 0, 14]) t += W.treeShade(x + a, z + b); eye += ((s * t / 15) - eye) * Math.min(1, dt * .9); W.eye = 1.62 - .62 * eye; } if (own) { own.s = lastS; own.e = eye; } sun.intensity = 7.2; };
-  return W;
+     for (const m of W.tiles) { const s = m.fine.boundingSphere; m.geometry = s.center.distanceTo(p) - s.radius > 420 ? m.coarse : m.fine; } for (const m of W.plants) { const s = m.boundingSphere, d = s.center.distanceTo(p) - s.radius, e = s.center.distanceTo(p) + s.radius, [n, h] = m.lod; n.visible = d < a; h.visible = d < b && e > a * .72; n.castShadow = !W.lean; h.castShadow = !W.lean && !n.visible; } for (const m of W.woods) { const s = m.boundingSphere, d = s.center.distanceTo(p); m.visible = d + s.radius > b * .8 && d - s.radius < 4200; } for (const m of W.tufts) { const s = m.boundingSphere; m.visible = s.center.distanceTo(p) - s.radius < far; } for (const m of W.blades) m.visible = !W.lean && m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < 40; for (const m of W.small) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < 450; for (const m of W.crags) { const near = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < 330; m.visible = near; m.lod.visible = !near; } for (const [m, c, r] of W.houses) m.visible = c.distanceTo(p) - r < 130; for (const m of W.wires || []) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < 120; };
+  W.light = (x, z, dt, own) => { if (own) { lastS = own.s; eye = own.e; } let s = 0; for (const [a, b] of [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]]) s += W.shade(x + a, z + b); s = s / 5 * cloudShade(x, z); lastS += (s - lastS) * Math.min(1, dt * 3); { let t = 0; for (const a of [-14, -7, 0, 7, 14]) for (const b of [-14, 0, 14]) t += W.treeShade(x + a, z + b); eye += ((s * t / 15) - eye) * Math.min(1, dt * .9); W.eye = 1.62 - .62 * eye; } if (own) { own.s = lastS; own.e = eye; } };
+  W.weather = makeWeather({ scene, H }); return W;
 }

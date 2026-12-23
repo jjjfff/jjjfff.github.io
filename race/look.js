@@ -1,0 +1,35 @@
+// The looks: how the light, sky, air, road and film stock are set. Every look is a list of numbers, so one can turn slowly into another while you drive.
+import * as T from 'three';
+export const SUND = [-.60, .20, .75]; // the sun and the moon stand in the same place, because the long shadows of the hills and trees are worked out once
+const P = {
+  film: { sunC: '#ffb673', sunI: 8.4, hemi: ['#93a7cc', '#6b5c48', 2.35], env: .95, ex: 1.75, fog: .00015, top: 170, ref: 290, base: .32, low: 1.15, far: [.34, .42, .56], near: [1.75, 1.02, .55], leaf: 1, wet: 0, lamps: 0, air: 0, rain: 0, sky: 0, con: 1.62, sat: 1.42, push: 1.38, warm: 1, day: 1, win: .80, glow: 1, street: 0, flare: .030, disc: [26, 15, 6], blob: [60, 32, 13], dim: 1, amb: [.39, .48, .64] },
+};
+const from = (b, o) => ({ ...P[b], ...o }), off = { disc: [0, 0, 0], blob: [0, 0, 0] };
+P.mist = from('film', { sunC: '#ffd0a0', sunI: 5.2, hemi: ['#b4bfce', '#7a7468', 2.6], fog: .00042, top: 55, ref: 250, base: .10, low: 6.5, con: 1.5, sat: 1.35, far: [.62, .66, .70], near: [1.75, 1.30, .92], ex: 1.35, leaf: .7, wet: .35, lamps: .35, sky: 1, disc: [30, 20, 11], blob: [34, 23, 14], amb: [.7, .75, .8], push: 1.38 });
+P.rain = from('film', { ...off, sunC: '#c9d6e6', sunI: .55, hemi: ['#a9b6c6', '#4f4d48', 2.1], env: .9, fog: .0010, low: 1.6, far: [.30, .345, .39], near: [.40, .43, .455], ex: 1.7, leaf: .10, wet: 1, lamps: 1, air: .5, rain: 1, sky: 2, warm: 0, con: 1.55, sat: 1.35, push: 1.3, day: .6, street: .45, dim: .5, amb: [.345, .397, .449] });
+P.dusk = from('film', { ...off, sunC: '#ffb48c', sunI: .45, hemi: ['#6f8fc8', '#4a4350', 1.15], env: .8, fog: .00030, low: 2.6, far: [.075, .125, .235], near: [.95, .40, .22], leaf: .05, wet: .45, lamps: 1, air: .28, sky: 3, con: 1.42, sat: 1.32, day: .22, win: .38, glow: 2, street: .9, flare: .10, dim: .22, blob: [2.6, .9, .35], amb: [.086, .144, .27] });
+P.night = from('film', { ...off, sunC: '#9fbcf2', sunI: 1.1, hemi: ['#5673a8', '#2a2f3a', .85], env: .9, con: 1.22, sat: 1.25, fog: .00034, low: 3, far: [.012, .019, .034], near: [.030, .042, .064], ex: 1.9, leaf: .035, wet: .5, lamps: 1.1, air: .35, sky: 4, day: .09, win: .38, glow: 1.6, street: 1, flare: .10, disc: [3.2, 3.5, 4], blob: [.5, .6, .8], dim: .035, amb: [.006, .008, .012] });
+P.nightrain = from('night', { ...off, sunI: .10, hemi: ['#5b6f94', '#2a2e38', .55], wet: 1, rain: 1, air: .7, fog: .0011, far: [.012, .017, .026], near: [.017, .023, .034], sky: 5, dim: .03 });
+for (const k in P) { const p = P[k]; p.sunC = new T.Color(p.sunC).toArray(); p.hs = new T.Color(p.hemi[0]).toArray(); p.hg = new T.Color(p.hemi[1]).toArray(); p.hi = p.hemi[2]; delete p.hemi; }
+export const LOOKS = { Film: 'film', Mist: 'mist', Rain: 'rain', Dusk: 'dusk', Night: 'night', 'Night rain': 'nightrain' };
+// what a changing race goes through, as [share of the race, look]; one of the two is drawn for each race
+export const TURNS = [[[0, 'film'], [.14, 'film'], [.30, 'rain'], [.50, 'rain'], [.66, 'dusk'], [.74, 'dusk'], [.92, 'night'], [1, 'night']], [[0, 'mist'], [.12, 'mist'], [.28, 'film'], [.42, 'film'], [.60, 'dusk'], [.68, 'dusk'], [.86, 'nightrain'], [1, 'nightrain']]];
+export const L = { ...P.film, a: 'film', b: 'film', t: 0 }; // the light as it is now
+export const LK = new Float32Array(40); // the same numbers for the shaders, which all read this one list
+export const LKU = '\n#ifndef LKU\n#define LKU\nuniform vec4 uLK[10];\n#endif\n';
+export function mix(a, b, t) {
+  const A = P[a], B = P[b]; for (const k in A) L[k] = Array.isArray(A[k]) ? A[k].map((x, i) => x + (B[k][i] - x) * t) : A[k] + (B[k] - A[k]) * t; L.a = a; L.b = b; L.t = t;
+  L.fog = Math.exp(Math.log(A.fog) * (1 - t) + Math.log(B.fog) * t); L.rain = Math.max(0, B.rain > A.rain ? (L.rain - .45) / .55 : (L.rain - .6) / .4); // cloud first, then rain
+  L.sun = L.sunI <= 1.2 ? 0 : Math.min(1, (L.sunI - 1.2) / 1.3); // how much of the real sun shadows to use
+  LK.set([...L.far, L.low, ...L.near, L.base, L.top, L.ref, L.leaf, L.sunI, L.wet, L.win, L.glow, L.day, ...L.amb, L.lamps > .01 ? 1 : 0, A.sky, B.sky, t, L.dim, ...L.disc, L.street, ...L.blob, L.sun, L.con, L.sat, L.push, L.warm, L.rain, L.flare, L.lamps > .5 && !L.sun ? 1 : 0, 0]);
+}
+mix('film', 'film', 0);
+export const at = (turn, p) => { let i = 1; while (i < turn.length - 1 && p > turn[i][0]) i++; const [x, a] = turn[i - 1], [y, b] = turn[i], t = Math.min(1, Math.max(0, (p - x) / (y - x))); return a === b || t >= 1 ? [b, b, 0] : [a, b, t * t * (3 - 2 * t)]; };
+export const share = u => { u.uLK = { value: LK }; u.uHL = { value: HL }; return u; };
+// Car lamps: for four cars, where the lamps are and which way they point. Every surface, the rain, the spray and the air read the same list, with no extra lights in the scene.
+export const HL = new Float32Array(40); HL.fill(1e-6); // the last eight are the helicopter's searchlight: place and strength, direction and how far it reaches
+export const BEAM = `uniform vec4 uHL[10];
+vec3 searchAt(vec3 w){if(uHL[8].w<1.)return vec3(0.);vec3 d=w-uHL[8].xyz;float r=length(d),c=dot(d/r,uHL[9].xyz);return vec3(.90,.96,1.)*uHL[8].w*smoothstep(.9945,.9968,c)*(.75+.5*smoothstep(.996,.9998,c))*smoothstep(1.7,1.15,r/uHL[9].w)/(r*r+60.);}
+float beam(vec3 u,vec3 f){float h=dot(normalize(u.xz+1e-5),normalize(f.xz)),v=u.y-f.y;float side=smoothstep(.70,.985,h);return side*(exp(-pow((v+.012)/.050,2.))*1.5+.30*smoothstep(.02,-.05,v)+.012)+smoothstep(.985,.9995,h)*exp(-pow((v+.004)/.035,2.))*2.6;}
+vec3 lampAt(int i,vec3 d){vec3 f=uHL[i*2+1].xyz;float I=uHL[i*2].w;if(I<.01)return vec3(0.);float r2=dot(d,d),r=sqrt(r2);vec3 u=d/r;float c=dot(u,f);if(c>.4)return vec3(1.,.93,.82)*I*beam(u,f)*smoothstep(150.,60.,r)/(r2+70.);
+  vec3 e=d+f*4.3;float q=dot(e,e);float b=-dot(e/sqrt(q),f);return b>0.?vec3(1.,.045,.02)*I*(.0022+.009*uHL[i*2+1].w)*b/(q+1.6)*smoothstep(14.,3.,sqrt(q)):vec3(0.);}`;
