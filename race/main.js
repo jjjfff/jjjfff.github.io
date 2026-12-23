@@ -36,8 +36,8 @@ R.toneMapping = T.NoToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = 
 const lens = makeLens(R), scene = new T.Scene(), cam = new T.PerspectiveCamera(55, 1, .25, 30000);
 // Picture settings. px is the most pixels drawn in a frame, whatever the size of the window or the screen; view is how far the plants and full trees reach
 const LOOK = { Low: { px: .62e6, q: 0, view: 0, msaa: 2 }, Medium: { px: 1.15e6, q: 1, view: 1, msaa: 4 }, High: { px: 2.6e6, q: 2, view: 2, msaa: 4 } }, VIEW = [[45, 110, 9], [95, 175, 16], [130, 230, 30]];
-const look = { px: 0, max: 0, min: .5e6, view: 1, calm: 0, fell: 0 }; let pr = 1;
-function setLook() { const L = LOOK[S.picture]; look.auto = !L; look.max = L ? L.px : touch ? 1.6e6 : 2.1e6; look.px = L ? L.px : touch ? 1.6e6 : 1.35e6; look.view = L ? L.view : touch ? 1 : 2; look.top = look.view; look.calm = look.fell = 0; lens.q = L ? L.q : 2; lens.msaa(L ? L.msaa : 4); if (world) world.lean = look.view === 0; fit(); }
+const look = { px: 0, max: 0, min: .5e6, view: 1, calm: 0, tries: 0, grew: 0 }; let pr = 1;
+function setLook() { const L = LOOK[S.picture]; look.auto = !L; look.max = L ? L.px : touch ? 1.6e6 : 2.1e6; look.px = L ? L.px : touch ? 1.6e6 : 1.35e6; look.view = L ? L.view : touch ? 1 : 2; look.top = look.view; look.calm = look.tries = look.grew = 0; lens.q = L ? L.q : 2; lens.msaa(L ? L.msaa : 4); if (world) world.lean = look.view === 0; fit(); }
 function fit() { pr = Math.min(devicePixelRatio || 1, touch ? 1.6 : 2, Math.sqrt(look.px / Math.max(1, innerWidth * innerHeight))); R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); steerHome(); }
 
 // ---------------------------------------------------------------- load
@@ -345,7 +345,7 @@ function pace(raw, js) { // judge by the middle frame of each stretch, so one hi
   if (slow) { look.calm = 0; if (look.rose) { look.max = look.px / 1.15; look.rose = false; }
     if (cardFree && look.view > 0) view(look.view - 1); // the card is waiting for the rest of the computer, so fewer things to draw helps and fewer pixels would not
     else if (!cardFree && look.px > .95e6) { look.px = Math.max(.95e6, look.px * (ms > 33 ? .62 : .78)); fit(); } else if (!cardFree && lens.q > 0) lens.q--; else if (look.view > 0) view(look.view - 1); else if (!cardFree && look.px > look.min) { look.px = Math.max(look.min, look.px * .78); fit(); } }
-  else { look.rose = false; if (ms < 18.5 && (g ? g < 9.5 : ms < 17.4) && ++look.calm >= (g ? 3 : 8)) { look.calm = 0; if (lens.q < 2 && look.px >= .9e6) { if (look.tries < 2) { look.tries++; lens.q++; } } else if (look.px < look.max * .97) { look.px = Math.min(look.max, look.px * 1.15); look.rose = true; fit(); } } }
+  else { look.rose = false; if (ms < 18.5 && (g ? g < 9.5 : ms < 17.4) && ++look.calm >= (g ? 3 : 8)) { look.calm = 0; if (lens.q < 2 && look.px >= .9e6) { if (look.tries < 2) { look.tries++; lens.q++; } } else if (look.px < look.max * .97) { look.px = Math.min(look.max, look.px * 1.15); look.rose = true; fit(); } else if (look.view < look.top && look.grew < 2) { look.grew++; view(look.view + 1); } } }
   function view(v) { look.view = v; world.lean = v === 0; }
 }
 const report = () => { const [w, h] = lens.size(); return runs.ms ? `Last measured: ${Math.round(1000 / runs.ms)} frames a second, drawing ${w} × ${h}` + (meter.gpu ? `, graphics card ${meter.gpu.toFixed(1)} ms, game ${runs.js.toFixed(1)} ms.` : `, game ${runs.js.toFixed(1)} ms.`) : ''; };
@@ -353,4 +353,4 @@ function frame(t) {
   requestAnimationFrame(frame); if (G.stop || !world || !document.body.dataset.ready) return; const raw = last ? (t - last) / 1000 : 1 / 60; last = t; fps.n++; if (t - fps.t > 500) { const v = Math.round(fps.n * 1000 / (t - fps.t)); if (v !== fps.v && fps.t) $('fps').textContent = (fps.v = v) + ' fps'; fps.t = t; fps.n = 0; } if (state === 'pause') { if (redraw) { redraw = false; draw(0); } return; } const dt = Math.min(raw, 1 / 20); if (slow > 0) slow -= dt; const sd = slow > 0 ? dt * .35 : dt; const t0 = performance.now(); tick(sd); meter.open(); draw(sd); meter.close(); pace(raw, performance.now() - t0);
 }
 const G = window.__g = { look, meter, runs, pacer: pace, setLook, report, car, trk, S, cam, R, scene, tick, draw, start, toGrid, inp, lap, applyOpts, stop: false, auto: false, state: () => state, say, nextCam, pack, race, rivals: () => rivals, lights, ending, pause, world: () => world, orb, audio, damage: () => damage, man: () => man, sky: () => sky, fire: () => fire, drama: () => drama, recover, rescue, film, lens, watch, takeOver, snap: () => { snap = true; } };
-look.tries = 0; buildMenu(); setLook(); load().then(() => requestAnimationFrame(frame)).catch(e => { console.error(e); $('lm').textContent = 'The game did not load. Reload the page to try again.'; });
+buildMenu(); setLook(); load().then(() => requestAnimationFrame(frame)).catch(e => { console.error(e); $('lm').textContent = 'The game did not load. Reload the page to try again.'; });
