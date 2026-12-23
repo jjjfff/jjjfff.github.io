@@ -1,4 +1,4 @@
-// The lie of the land around the loop: surveyed heights and land cover. No rendering here.
+// The lie of the land around a course: surveyed heights and land cover. No rendering here.
 // World axes: x east, y up, z south, in metres.
 // Files ending in .bin are plain gzip. They all start downloading at once, before anything needs them.
 export const unpack = async (url, seen) => { const r = await fetch(url); if (!r.ok) throw new Error(url); let n = 0; return new Response(r.body.pipeThrough(new TransformStream({ transform(c, q) { n += c.length; seen?.(n); q.enqueue(c); } })).pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); };
@@ -14,4 +14,4 @@ function field({ W, H, h: q, c }, [st, x0, z0]) { // smooth height lookup over a
   const cls = (x, z) => { const i = Math.round((x - x0) / st), j = Math.round((z - z0) / st); return i < 0 || j < 0 || i >= W || j >= H ? 0 : c[j * W + i]; };
   return { W, H, st, x0, z0, x1: x0 + (W - 1) * st, z1: z0 + (H - 1) * st, h, c, at, cls, has: (x, z, m = 0) => x > x0 + m && z > z0 + m && x < x0 + (W - 1) * st - m && z < z0 + (H - 1) * st - m };
 }
-export async function loadLand() { const f = await unpack('land.bin'), a = grid(f, 0), b = grid(f, a.end), D = JSON.parse(new TextDecoder().decode(new Uint8Array(f, b.end))); return { D, near: field(a, D.grid), far: field(b, D.far) }; }
+export async function loadLand(file = 'land.bin') { const f = await unpack(file), a = grid(f, 0), b = grid(f, a.end), D = JSON.parse(new TextDecoder().decode(new Uint8Array(f, b.end))); return { D, near: field(a, D.grid), far: field(b, D.far) }; }
