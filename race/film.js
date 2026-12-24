@@ -11,7 +11,7 @@ const HW = 3.55, END = ['front', 'rear', 'low', 'chase', 'nose']; // the shots u
 export const SWOOP = 7.4; // seconds of drone flight before the start lights
 export function makeFilm(trk, H, trees) {
   let CUES = CUES1; const f = { on: false }, S = s => trk.ix(Math.round(s / trk.ds)); let k = 0, shot = null, t = 0, used = new Set(), sm = null, side = 1;
-  f.route = back => { const L = trk.L; if (trk.open || trk.C.big) { CUES = trk.open ? CUES3 : CUES4; return; } CUES = back ? CUES1.map(([a, b, k, o]) => [L - b, L - a, k, o && o.at ? { ...o, at: L - o.at, sd: -o.sd } : o]) : CUES1; };
+  f.route = back => { const L = trk.L; if (trk.C.plain) { CUES = []; return; } if (trk.open || trk.C.big) { CUES = trk.open ? CUES3 : CUES4; return; } CUES = back ? CUES1.map(([a, b, k, o]) => [L - b, L - a, k, o && o.at ? { ...o, at: L - o.at, sd: -o.sd } : o]) : CUES1; };
   f.reset = () => { shot = null; used = new Set(); k = 0; f.gk = 0; f.look = null; f.news = f.end = false; };
   f.gk = 0; f.shot = () => shot; f.next = () => { shot = null; };
   const post = (s, sd, want, up) => { const i = S(s), b = sd < 0 ? trk.WL[i] : trk.WR[i], ty = (sd < 0 ? trk.tl : trk.tr)[i], l = sd * Math.min(want, ty === 6 ? (want > b - .55 && want < b + 1 ? b - .55 : trk.room[sd < 0 ? 0 : 1][i] - 1) : ty ? b - .55 : b - 1); return trk.at(i, l, up); };

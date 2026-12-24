@@ -49,7 +49,7 @@ function frame() { // roads and labels keep their size on screen while the map g
 function size() { const r = $('fRelief').getBoundingClientRect(); if (r.width) box = { w: r.width, h: r.height }; }
 function choose(k, now) {
   front.route = k; const c = COURSES[k]; for (const r in roads) roads[r].classList.toggle('on', r === k); svg.append(roads[k], car, start, ...tags.map(t => t[0])); start.at = bounds(k).p[0];
-  for (const b of $('fList').children) { const on = b.dataset.v === k; b.setAttribute('aria-checked', on); const L = store.get('laps', {}), t = COURSES[b.dataset.v].best.map(q => L[q + (front.car === 'Tor' ? ' tor' : '')]?.[0]?.t).filter(Boolean); b.lastChild.textContent = t.length ? 'Best ' + fmt(Math.min(...t)) : ''; }
+  for (const b of $('fList').children) { const on = b.dataset.v === k; b.setAttribute('aria-checked', on); if (on) b.scrollIntoView({ block: 'nearest' }); const L = store.get('laps', {}), t = COURSES[b.dataset.v].best.map(q => L[q + (front.car === 'Tor' ? ' tor' : '')]?.[0]?.t).filter(Boolean); b.lastChild.textContent = t.length ? 'Best ' + fmt(Math.min(...t)) : ''; }
   $('fText').textContent = c.text; { const n = c.e.length - 1, P = c.e.map((v, i) => `${(i / n * 300).toFixed(1)} ${(44 - v / 300 * 40).toFixed(1)}`).join('L'); $('fHill').innerHTML = `<path class="fill" d="M0 48L${P}L300 48Z"/><path class="top" d="M${P}"/>`; $('fClimb').textContent = c.up + ' m of climbing'; }
   car.replaceChildren(); if (!still) car.append(el('animateMotion', { dur: c.km * .9 + 's', repeatCount: 'indefinite', path: c.d })); else car.setAttribute('cx', -99);
   size(); const to = aim(k), from = { ...view }, t0 = performance.now(), id = ++run; if (now || still) { Object.assign(view, to); frame(); return; }

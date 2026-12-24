@@ -13,6 +13,8 @@ import { menus, sound } from './menus.js';
 import { readPads, presses } from './pads.js';
 import { makeHints, controls } from './hints.js';
 import { loadLand, unpack } from './land.js';
+import { cut } from './cut.js';
+import { LAID } from './laid.js';
 import { makeWorld, SUN } from './world.js';
 import { makeFilm, SWOOP } from './film.js';
 import { makeLens } from './lens.js';
@@ -32,7 +34,7 @@ const $ = i => document.getElementById(i), clamp = (x, a, b) => x < a ? a : x > 
 const touch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window; document.body.classList.toggle('touch', touch);
 
 // ---------------------------------------------------------------- options
-const FILES = { 'Moor crossing': 'cross.bin', 'Grand loop': 'ring.bin' }, fileFor = () => FILES[S.route] || 'land.bin'; // the first two courses share one stretch of road
+const FILES = { 'Moor crossing': 'cross.bin' }, fileFor = () => LAID[S.route] ? 'map:' + S.route : FILES[S.route] || 'land.bin'; // the first two courses share one stretch of road
 const ONEWAY = 'Moor crossing', oneWay = () => S.route === ONEWAY, laps = () => oneWay() ? 1 : +S.laps;
 const OPTS = { split: ['Split the screen', ['Side by side', 'Top and bottom']], laps: ['Laps', ['1', '2', '3']], look: ['Weather and light', [...Object.keys(LOOKS), 'Changing']], level: ['Rivals', ['Club', 'Pro', 'Elite']], gearbox: ['Gearbox', ['Auto', 'Manual']], aids: ['Driver aids', ['Full', 'Sport', 'Off']], line: ['Speed guide', ['On', 'Off']], ghost: ['Ghost of your best lap', ['On', 'Off']], damage: ['Damage', ['On', 'Off']], picture: ['Picture', ['Auto', 'Low', 'Medium', 'High']], sound: ['Sound', ['On', 'Off']] };
 const S = Object.assign({ paint: 'Silver', damage: 'On', picture: 'Auto', laps: '1', level: 'Pro', gearbox: 'Auto', line: 'On', ghost: 'On', sound: 'On', look: 'Film', cam: 0 }, store.get('set', {}));
@@ -51,7 +53,7 @@ let switching = 0; front.onCar = async k => { // another car chosen: show it as 
   const id = ++switching, was = worn?.k || kind0; S.car = k; front.wait(true); try { await shown0; const glb = await carGlb(k); if (id !== switching) return; show?.car(k, glb, RIDES[k]); show?.paint(colour()); if (document.body.dataset.ready) await wear(k); } catch (e) { console.error(e); if (id === switching) { front.wait(false); $('fSum').textContent = 'That car did not load. Try again.'; if (was !== k) { switching++; front.ride(was); } } return; } if (id === switching) front.wait(false); };
 let worn = null; // the outfit your car has on: its model, materials, dials and wheels. Declared here because the choice can come first
 S.route = await front.picked; front.progress('Loading the course', .4); await shown0; // nothing heavy starts until a course is chosen, so the title, the map and the car stay smooth
-const OPEN = oneWay(), HERE = fileFor(), RING = HERE === 'ring.bin', land = await loadLand(HERE).catch(e => { front.fail(); throw e; });
+const OPEN = oneWay(), HERE = fileFor(), RING = S.route === 'Grand loop', KEPT = LAID[S.route] && COURSES[S.route].best[0], land = await (LAID[S.route] ? loadLand('roads.bin').then(l => cut(l, LAID[S.route])) : loadLand(HERE)).catch(e => { front.fail(); throw e; });
 const ways = [makeTrack(land)]; if (HERE === 'land.bin') ways.push(reverse(ways[0], LOW)); const trk = { ...ways[0] }, car = new Car((x, z, o) => trk.ground(x, z, o), RIDES[S.car].c), audio = makeAudio();
 const pack = makePack(trk, car), film = makeFilm(trk, trk.H, (x, z, r) => world.treeNear(x, z, r));
 const R = new T.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
@@ -86,7 +88,7 @@ async function load() {
   const rg = await parse(rivalFile); man = makeMan(await parse(manFile)); while (!worn) await wear(S.car);
   await step('Building the road', .45); world = await makeWorld(R, scene, ways[0], v => step(v < .5 ? 'Shaping the hills' : v < .7 ? 'Building stone walls' : v < .8 ? 'Planting trees' : 'Growing the heather', .45 + v * .5), land);
   sky = film.sky = makeSky({ scene, H: (x, z) => world.H(x, z), road: ways[0], wooded: (x, z, r) => world.treeNear(x, z, r) }); makeFx(); makeHurt(await panelFile); rivals = makeRivals(rg, scene, { geo: fx.blob.geometry, mat: fx.blob.material }, worn.k === 'Sport' ? blur : rims(await (rimFile || unpack('rims.bin'))), damage); for (const e of pack.cars) rivals.add(e);
-  fire = makeFire({ scene, H: (x, z) => world.H(x, z), touch }); drama = makeDrama({ fire, sky, pack, rivals, audio, film, car, cam, lap, race, shake: v => { if (!film.on) shake = Math.min(1.8, Math.max(shake, v)); }, say, playing: () => state === 'drive', climb: () => setRoute.k }); moments = makeMoments({ scene, H: (x, z) => world.H(x, z), trk, fire, touch, course: OPEN ? 'Moor crossing' : RING ? 'Grand loop' : 'Moor start', on: () => !setRoute.k }); audio.craft(moments.flown); if (moments.fw) { moments.fw.onBurst = (p, c, k) => audio.bang(...ear(p), k); moments.fw.onFire = p => audio.rocket(...ear(p)); } makeExtras(); finish(); setLook(); applyOpts(); toGrid();
+  fire = makeFire({ scene, H: (x, z) => world.H(x, z), touch }); drama = makeDrama({ fire, sky, pack, rivals, audio, film, car, cam, lap, race, shake: v => { if (!film.on) shake = Math.min(1.8, Math.max(shake, v)); }, say, playing: () => state === 'drive', climb: () => setRoute.k }); moments = makeMoments({ scene, H: (x, z) => world.H(x, z), trk, fire, touch, course: OPEN ? 'Moor crossing' : RING ? 'Grand loop' : KEPT ? '' : 'Moor start', on: () => !setRoute.k }); audio.craft(moments.flown); if (moments.fw) { moments.fw.onBurst = (p, c, k) => audio.bang(...ear(p), k); moments.fw.onFire = p => audio.rocket(...ear(p)); } makeExtras(); finish(); setLook(); applyOpts(); toGrid();
   await step('Warming up', .97); R.compile(scene, cam); lens.warm();
   if (worn.k !== S.car) await wear(S.car); // changed your mind while the course was loading
   document.body.dataset.ready = 1; front.onRace = () => leave(() => { S.players = '1'; begin(); }); front.onTwo = () => leave(() => { S.players = '2'; begin(); }); front.onMap = pickCourse; about(); front.onWatch = () => leave(() => { watch(); caption([0, 'Peak Drift', touch ? 'Tap anywhere to take the wheel' : 'Press any driving key to take the wheel']); });
@@ -241,7 +243,7 @@ const fmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' 
 let msgT = 0; const say = (t, d = 2.2) => { if (duo?.live) return duo.say(0, t, d); $('msg').textContent = t; $('msg').classList.add('on'); msgT = d; };
 // Lap times. The five best are kept for each route, with the time at every twentieth of the lap so that you can see how you compare as you go.
 const lapText = e => OPEN ? (Math.max(0, pack.goal() - Math.max(0, e.prog)) / 1000).toFixed(1) + ' km to go' : 'Lap ' + Math.min(pack.laps, Math.max(0, Math.floor(e.prog / trk.L)) + 1) + '/' + pack.laps;
-const NSP = 20, own = () => worn?.k === 'Tor' ? ' tor' : '', lapKey = last => (OPEN ? 'crossing' : RING ? 'grand' : (setRoute.k ? 'climb' : 'moor') + (last && !setRoute.k ? ' short' : '')) + own(), lastLap = () => lap.n >= pack.laps - 1, topLap = () => lap.laps[lapKey(lastLap())]?.[0], lapFmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
+const NSP = 20, own = () => worn?.k === 'Tor' ? ' tor' : '', lapKey = last => (OPEN ? 'crossing' : KEPT ? KEPT : RING ? 'grand' : (setRoute.k ? 'climb' : 'moor') + (last && !setRoute.k ? ' short' : '')) + own(), lastLap = () => lap.n >= pack.laps - 1, topLap = () => lap.laps[lapKey(lastLap())]?.[0], lapFmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
 const ghostRec = k => ghostRec[k] ??= store.get('ghost.' + k, null) || false;
 function keepGhost(k, t) { const g = ghostRec(k); if (g && g.t <= t) return; try { ghostRec[k] = { t, d: pack16((q, o) => replay.at(q, o), lap.t0, lap.t0 + t) }; store.set('ghost.' + k, ghostRec[k]); } catch (e) { console.warn(e); } }
 const callGhost = () => { const k = lapKey(lastLap()); ghost?.load(k, ghostRec(k) || null); };
@@ -261,7 +263,7 @@ function timing(dt) { // grid film, start lights, then the race
   if (n > lap.n && !me.done) { const t = pack.t - lap.t0, r = lapDone(t, false); lap.t0 = pack.t; lap.n = n; callGhost(); if (!film.on) say((r.rec ? 'Best lap ' : 'Lap time ') + lapFmt(t) + (r.gap != null ? ' (' + (r.gap < 0 ? '−' : '+') + Math.abs(r.gap).toFixed(2) + ')' : '') + (n === pack.laps - 1 ? ', last lap' : ''), 3.4); }
   wrongWay(dt);
   if (me.pos !== race.pos) { if (race.pos && race.t > 4 && !film.on && race.t - (race.pt || 0) > 2) { race.pt = race.t; say(nth(me.pos), 1.2); } race.pos = me.pos; }
-  if (me.done) { lap.fast = lapDone(me.done - lap.t0, true); lap.done = true; glide = null; lap.self = false; lap.place = me.pos; lap.fin = 5.4; slow = 2.6; $('msg').classList.remove('on'); const k = S.level + pack.laps + (OPEN ? 'x' : RING ? 'g' : setRoute.k ? 'r' : '') + own(), clean = lap.selfAll < 4 && !lap.demo; lap.rec = clean && (!lap.best[k] || me.done < lap.best[k]); if (lap.rec) { lap.best[k] = me.done; store.set('best', lap.best); } lap.key = k; film.on = true; film.reset(); film.end = true; film.look = { kind: 'finish' }; film.next(); caption([0, nth(me.pos) + ' place', fmt(me.done)]); filmUi(); audio.beep(880, .5, .12); }
+  if (me.done) { lap.fast = lapDone(me.done - lap.t0, true); lap.done = true; glide = null; lap.self = false; lap.place = me.pos; lap.fin = 5.4; slow = 2.6; $('msg').classList.remove('on'); const k = S.level + pack.laps + (OPEN ? 'x' : RING ? 'g' : KEPT ? KEPT : setRoute.k ? 'r' : '') + own(), clean = lap.selfAll < 4 && !lap.demo; lap.rec = clean && (!lap.best[k] || me.done < lap.best[k]); if (lap.rec) { lap.best[k] = me.done; store.set('best', lap.best); } lap.key = k; film.on = true; film.reset(); film.end = true; film.look = { kind: 'finish' }; film.next(); caption([0, nth(me.pos) + ' place', fmt(me.done)]); filmUi(); audio.beep(880, .5, .12); }
 }
 function wrongWay(dt) { if (pack.me.boom) return; const g = car.cg, hd = -car.m[2] * g.tx - car.m[8] * g.tz; race.wrong = hd < -.3 && car.speed > 4 ? (race.wrong || 0) + dt : 0; if (race.wrong > 1.2) { say('Wrong way', 1); race.wrong = .4; } }
 function bothHome() { duo.end = 0; lap.done = true; lap.over = false; lap.fin = 0; lap.place = pack.me.pos; lap.fast = null; lap.rec = false; lap.key = ''; film.on = true; film.reset(); film.end = true; film.look = { kind: 'front' }; film.next(); filmUi(); }
