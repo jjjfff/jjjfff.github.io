@@ -20,6 +20,8 @@ export const ROAD = { wet: 0 };
 export const wetGrip = (v = 20) => 1 - ROAD.wet ** 1.5 * (.23 + .07 * clamp((v - 28) / 30, 0, 1));
 export const torqueAt = r => { for (let i = 1; i < TQ.length; i++) if (r < TQ[i][0]) { const a = TQ[i - 1], b = TQ[i]; return a[1] + (b[1] - a[1]) * (r - a[0]) / (b[0] - a[0]); } return 0; };
 const G = 9.81;
+// The outline above the sills, measured from the model: roof, windscreen and window tops, bonnet, tail and flanks. It only matters once the car has tipped over
+const SHELL = [[.52, .81, -.35], [.52, .80, .2], [.70, .66, -.3], [.62, .60, .6], [.55, .60, 1.0], [.70, .40, 1.55], [.45, .33, 1.95], [.88, .39, 1.0], [.90, .39, -.4], [.80, .37, -1.6], [.85, .30, -2.0], [.62, .24, -2.35], [.93, -.05, -1.3], [.93, -.05, 1.35], [.93, -.30, -1.3], [.93, -.30, 1.35]].flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]]);
 const TC = 1.36, TB = Math.tan(Math.PI / (2 * TC)); // magic formula shape: peak at normalised slip 1, about 84% of grip when sliding
 const mf = s => Math.sin(TC * Math.atan(TB * s));
 
@@ -154,6 +156,8 @@ export class Car {
       if (pen > 0) { this.metal = g.rail; this.impulse(r, [nx, 0, nz], pen, .12, .22, .5); this.metal = false; }
       const low = g.h + .015 - (this.p[1] + this.toW(a[0], -.36, a[2])[1]); if (low > 0) this.impulse(this.toW(a[0], -.36, a[2]), [g.nx, g.ny, g.nz], low, .05, .3, .25);
     }
+    if (this.m[4] < .75) { const g = this.sg ||= {}; g.i = this.cg.i; // on its side or its roof: the bodywork carries the car, and grinds along
+      for (const a of SHELL) { const r = this.toW(...a), x = this.p[0] + r[0], y = this.p[1] + r[1], z = this.p[2] + r[2]; if (r[1] > -.1) continue; this.groundFn(x, z, g); const low = (g.h + .01 - y) * g.ny; if (low <= 0) continue; const s = this.speed; this.impulse(r, [g.nx, g.ny, g.nz], Math.min(low, .5), .08, g.type > 1 ? .55 : .38, .35); if (s > 4 && g.type < 2) this.rub = [x, y + .03, z, s, true, g.nx, g.nz]; } }
     if (this.solid) for (const o of this.solid(this.p[0], this.p[2])) o.length > 5 ? this.block(o, pts) : this.trunk(o[0], o[1], o[2], o[3], o[4]);
   }
   trunk(x, z, rad, top, tree) { // a tree, a post or the corner of a building: a circle against the outline of the car
