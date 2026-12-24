@@ -57,6 +57,7 @@ const G = 9.81;
 const TC = 1.36, TB = Math.tan(Math.PI / (2 * TC)); // magic formula shape: peak at normalised slip 1, about 84% of grip when sliding
 const mf = s => Math.sin(TC * Math.atan(TB * s));
 
+export const WALL = { mu: .4, drag: 6, hold: .15 }; // sliding along a wall: extra friction for how hard the car leans on it, a steady drag in m/s2, and how long a touch lasts in seconds
 export class Car {
   constructor(ground, spec = CAR) {
     this.groundFn = ground; this.rate = 600; this.tow = 0; this.fit(spec);
@@ -64,7 +65,7 @@ export class Car {
     this.in = { steer: 0, throttle: 0, brake: 0, hand: 0 };
     this.as = { abs: true, tc: true, esc: true, auto: true };
     this.boost = 0; this.shiftT = 0; this.sinceShift = 9; this.steer = 0; this.sport = 0;
-    this.tcCut = 0; this.acc = [0, 0, 0]; this.speed = 0; this.vf = 0; this.beta = 0; this.hit = 0; this.scrape = 0; this.cg = { i: 0 }; this.m = new Float64Array(9); this.lights = {}; this.cp = Array.from({ length: 6 }, () => ({ i: 0 }));
+    this.tcCut = 0; this.acc = [0, 0, 0]; this.speed = 0; this.vf = 0; this.beta = 0; this.hit = 0; this.scrape = 0; this.touch = 0; this.wallN = [0, 0]; this.cg = { i: 0 }; this.m = new Float64Array(9); this.lights = {}; this.cp = Array.from({ length: 6 }, () => ({ i: 0 }));
   }
   fit(c) { // which car this is: its weights, springs, tyres, engine and shape
     this.c = c; const a = c.L * (1 - c.front), b = c.L * c.front;
@@ -101,7 +102,7 @@ export class Car {
 
   step(dt) { // dt about 1/60; subdivided
     const n = Math.max(1, Math.ceil(dt * this.rate)), h = dt / n; this.hit = 0; this.scrape = 0; this.crash = 0; if (this.as.auto) this.auto(dt);
-    for (let k = 0; k < n; k++) { if (k % 4 === 0) for (const w of this.wh) this.query(w); this.sub(h); if (k % 5 === 0) this.walls(); }
+    for (let k = 0; k < n; k++) { if (k % 4 === 0) for (const w of this.wh) this.query(w); this.sub(h); if (k % 5 === 0) { this.walls(); if (this.touch > 0) this.drag(h * 5); } }
     const b = this.toB(...this.v); this.vf = -b[2]; this.speed = Math.hypot(...this.v); this.beta = this.speed > 2 ? Math.atan2(b[0], Math.abs(b[2])) : 0; this.rpm = this.we * 30 / Math.PI;
   }
   query(w) { const a = this.toW(w.x, 0, w.z); w.px = this.p[0] + a[0]; w.pz = this.p[2] + a[2]; this.groundFn(w.px - this.m[1] * .4, w.pz - this.m[7] * .4, w.g); if (ROAD.wet > .01) { w.g.mu *= w.g.type > 1 ? 1 - ROAD.wet ** 1.5 * .30 : wetGrip(this.speed); w.g.roll *= 1 + .15 * ROAD.wet; } w.gx = w.px - this.m[1] * .4; w.gz = w.pz - this.m[7] * .4; }
@@ -186,6 +187,10 @@ export class Car {
     const Q = this.q, hx = o[0] * dt / 2, hy = o[1] * dt / 2, hz = o[2] * dt / 2, [x, y, zq, wq] = Q; Q[0] = x + wq * hx + y * hz - zq * hy; Q[1] = y + wq * hy + zq * hx - x * hz; Q[2] = zq + wq * hz + x * hy - y * hx; Q[3] = wq - x * hx - y * hy - zq * hz; const ql = Math.hypot(...Q); for (let k = 0; k < 4; k++) Q[k] /= ql; this.rot();
   }
 
+  drag(dt) { // scraping along a wall holds the whole car back for as long as it is touching, on top of the friction at the corner that hits
+    const v = this.v, [nx, nz] = this.wallN, vn = v[0] * nx + v[2] * nz, tx = v[0] - vn * nx, tz = v[2] - vn * nz, l = Math.hypot(tx, tz), k = clamp((l - 4) / 14, 0, 1); this.touch -= dt; if (!k) return; // none at a crawl, so that you can always pull away
+    const d = Math.min(l, WALL.drag * k * dt) / l; v[0] -= tx * d; v[2] -= tz * d;
+  }
   walls() { // body corners against the barriers, and the underside against the ground
     const c = this.c, pts = c.pts;
     for (let k = 0; k < 6; k++) {
@@ -221,6 +226,7 @@ export class Car {
     const wr = X(ow, r), cv = [v[0] + wr[0], v[1] + wr[1], v[2] + wr[2]], vn = dot(cv, n), push = Math.max(0, -dot(v, n)); for (let k = 0; k < 3; k++) this.p[k] += n[k] * pen * corr; if (vn >= 0) return;
     const apply = (d, j) => { for (let k = 0; k < 3; k++) v[k] += d[k] * j / c.mass; const t = X(r, d.map(x => x * j)), b = this.toB(...t); for (let k = 0; k < 3; k++) this.o[k] += b[k] / c.I[k]; };
     const den = d => 1 / c.mass + dot(X(iI(X(r, d)), r), d), j = -(1 + e) * vn / den(n); apply(n, j); const t = cv.map((x, k) => x - n[k] * vn), tl = Math.hypot(...t); if (tl > .05) { const d = t.map(x => -x / tl); apply(d, Math.min(mu * j, tl / den(d))); }
+    if (corr === .5) { this.touch = WALL.hold; this.wallN = [n[0], n[2]]; const l = Math.hypot(v[0], v[2]), k = clamp((l - 4) / 14, 0, 1) * Math.min(1, tl / (l || 1)); if (k) { const d = Math.min(.5, WALL.mu * k * j / c.mass / l); v[0] -= v[0] * d; v[2] -= v[2] * d; } } // taken at the middle of the car, so it slows down without being swung round into the wall
     if (this.blows && corr === .5 && this.blows.length < 12 && (vn < -1.6 || tl > 5 && Math.random() < .05)) this.blows.push([r.slice(), n.slice(), Math.max(-vn, 1)]);
     if (corr === .5 && (tl > 4 || vn < -2)) this.rub = [this.p[0] + r[0], this.p[1] + r[1], this.p[2] + r[2], Math.max(tl, -vn * 2), this.metal, n[0], n[2]];
     this.hit = Math.max(this.hit, -vn); if (!this.unseen) this.crash = Math.max(this.crash, Math.min(-vn, push + 3) * (corr === .5 ? 1 : .7)); this.scrape = Math.max(this.scrape, tl);
