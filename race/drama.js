@@ -3,7 +3,7 @@
 import * as T from 'three';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, rnd = (a, b) => a + Math.random() * (b - a);
 
-export function makeDrama({ fire, sky, pack, rivals, audio, film, car, cam, parts, blur, lap, race, shake, say, playing, climb }) {
+export function makeDrama({ fire, sky, pack, rivals, audio, film, car, cam, lap, race, shake, say, playing, climb }) {
   const D = { plan: [] }, eye = [0, 0, 0], h = sky.heli;
   const at = (c, x, y, z) => { const w = c.toW(x, y, z); return [c.p[0] + w[0], c.p[1] + w[1], c.p[2] + w[2]]; }, from = p => { const x = p[0] - cam.position.x, y = p[1] - cam.position.y, z = p[2] - cam.position.z, d = Math.hypot(x, y, z) || 1, e = cam.matrixWorld.elements; return [d, (x * e[0] + y * e[1] + z * e[2]) / d]; };
   fire.onBoom = (p, k) => { const [d, pan] = from(p); audio.boom(d, pan, k); const near = Math.hypot(p[0] - car.p[0], p[2] - car.p[2]), s = k ** .5 * 1.5 * clamp(1 - near / (75 * k ** .5), 0, 1); if (s > .05) { shake(s); if (playing() && !film.on) navigator.vibrate?.(Math.round(40 + 90 * Math.min(1, s))); } };
@@ -11,13 +11,13 @@ export function makeDrama({ fire, sky, pack, rivals, audio, film, car, cam, part
 
   // ---- glowing brakes: a ring of light that shows through the spinning spokes, and the disc itself when the wheel turns slowly
   const heat = [0, 0, 0, 0], rm = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;uniform float k;void main(){float r=length(v),a=smoothstep(.105,.135,r)*smoothstep(.190,.165,r);gl_FragColor=vec4(mix(vec3(1.,.09,.01),vec3(1.,.36,.07),k)*a*k*k*2.1,0.);}' });
-  const rings = blur.discs.map((d, i) => { const m = rm.clone(), o = new T.Mesh(new T.RingGeometry(.10, .195, 40), m); o.position.copy(d.position); o.position.z += i % 2 ? .004 : -.004; o.position.z += (i % 2 ? -1 : 1) * .01; o.rotation.copy(d.rotation); o.renderOrder = 2; o.visible = false; d.parent.add(o); return o; });
-  const steel = ['FL', 'FR', 'RL', 'RR'].map(k => { const o = parts['wheel' + k].children.find(q => q.material?.name === 'Brake steel'); if (!o) return null; o.material = o.material.clone(); o.material.emissive = new T.Color('#ff2a05'); o.material.emissiveIntensity = 0; return o.material; });
+  let rings, steel; const fitRings = blur => blur.discs.map((d, i) => { const m = rm.clone(), o = new T.Mesh(new T.RingGeometry(.10, .195, 40), m); o.position.copy(d.position); o.position.z += i % 2 ? .004 : -.004; o.position.z += (i % 2 ? -1 : 1) * .01; o.rotation.copy(d.rotation); o.renderOrder = 2; o.visible = false; d.parent.add(o); return o; });
+  const fitSteel = parts => ['FL', 'FR', 'RL', 'RR'].map(k => { const o = parts['wheel' + k].children.find(q => q.material?.name === 'Brake steel'); if (!o) return null; o.material = o.material.clone(); o.material.emissive = new T.Color('#ff2a05'); o.material.emissiveIntensity = 0; return o.material; });
 
   fire.also = rings;
 
   // ---- exhausts
-  const gears = new Map(), flame = (c, k) => { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const j = 2 + i * 2.6, w = c.toW((Math.random() - .5) * .8, .5, j); fire.puff({ p: at(c, s * .45, -.12, 2.0 + i * .07), v: [c.v[0] + w[0], c.v[1] + w[1], c.v[2] + w[2]], s0: .07 * k, s1: (.155 - i * .025) * k, life: rnd(.09, .16), heat: 1.7, cool: .75, a: .95, tone: .1, drag: 4, fade: .02, spin: 6 }); } fire.puff({ p: at(c, 0, -.05, 2.3), v: [c.v[0] * .5, c.v[1] + .4, c.v[2] * .5], s0: .2, s1: .8, life: .5, a: .16, tone: .35, drag: 2 }); };
+  const gears = new Map(), flame = (c, k) => { if (c.c.awd) return; /* a diesel does not spit flames */ for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const j = 2 + i * 2.6, w = c.toW((Math.random() - .5) * .8, .5, j); fire.puff({ p: at(c, s * .45, -.12, 2.0 + i * .07), v: [c.v[0] + w[0], c.v[1] + w[1], c.v[2] + w[2]], s0: .07 * k, s1: (.155 - i * .025) * k, life: rnd(.09, .16), heat: 1.7, cool: .75, a: .95, tone: .1, drag: 4, fade: .02, spin: 6 }); } fire.puff({ p: at(c, 0, -.05, 2.3), v: [c.v[0] * .5, c.v[1] + .4, c.v[2] * .5], s0: .2, s1: .8, life: .5, a: .16, tone: .35, drag: 2 }); };
   const exhaust = (c, d) => { const g = gears.get(c) || { gear: c.gear, thr: 0, pop: 0 }; gears.set(c, g); const up = c.gear > g.gear && c.gear > 1, r = c.rpm; if (up && g.rpm > 4600 && g.thr > .45) { const k = clamp((g.rpm - 3500) / 3200, .5, 1.15); flame(c, k); const [q, pan] = from(at(c, 0, 0, 2)); audio.pop(.7 * k * Math.min(1, 7 / q), pan); g.pop = 0; } else if (g.thr > .7 && c.in.throttle < .15 && r > 5200) g.pop = 3; // lifting off at high revs crackles too
     if (g.pop > 0 && Math.random() < .13) { g.pop--; flame(c, .5); const [q, pan] = from(at(c, 0, 0, 2)); audio.pop(.3 * Math.min(1, 7 / q), pan); } g.gear = c.gear; g.rpm = r; g.thr = c.in.throttle; };
 
@@ -46,6 +46,7 @@ export function makeDrama({ fire, sky, pack, rivals, audio, film, car, cam, part
     fire.step(dt, cam.position);
   };
   D.heat = heat;
+  D.wear = w => { [rings, steel] = w.hot ||= [fitRings(w.blur), fitSteel(w.parts)]; }; // the player has changed cars
   D.draw = (dt, low) => { fire.low = low; car.wh.forEach((w, i) => { const k = clamp((heat[i] - .16) / .5, 0, 1), sp = clamp((Math.abs(w.w * w.R) - 5) / 12, 0, 1), o = rings[i]; o.visible = k > .02 && sp > .02; o.material.uniforms.k.value = k * Math.sqrt(sp); if (steel[i]) steel[i].emissiveIntensity = k * k * 5; }); cam.updateMatrixWorld(); fire.draw(cam); };
   return D;
 }

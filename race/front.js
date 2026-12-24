@@ -6,10 +6,11 @@ const $ = i => document.getElementById(i), NS = 'http://www.w3.org/2000/svg', el
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('moorloop.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('moorloop.' + k, JSON.stringify(v)); } catch { } } };
 export const PAINTS = { Silver: ['#b4b8be', .88, .24], Black: ['#08080a', .3, .2], Red: ['#a80a0c', 0, .3], Blue: ['#0f3f8c', .5, .26], Green: ['#0f4a30', .45, .26], Yellow: ['#e2ac08', 0, .3], Chalk: ['#b3b1a8', 0, .32], Orange: ['#d1480a', 0, .3], White: ['#d4d4ce', 0, .28], Violet: ['#3d1a5c', .5, .26] }; // colour, metal, roughness
+export const CARS = { Sport: 'Sports car', Tor: 'Varkane Tor' }; // the cars you can choose. The second comes in black only
 export const next = (() => { try { const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('route')) return null; history.replaceState(null, '', location.pathname + location.search); return q; } catch { return null; } })(); // set when the game has just reloaded itself to change course
 const saved = store.get('set', {}), fmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 
-export const front = { on: true, at: '', route: COURSES[next?.get('route')] ? next.get('route') : COURSES[saved.route] ? saved.route : 'Hill climb', paint: PAINTS[saved.paint] ? saved.paint : 'Silver', onPaint() { }, onScreen() { }, onRace() { }, onTwo() { }, onWatch() { }, onCourse: null, onMap() { } }; sound.on = saved.sound !== 'Off';
+export const front = { on: true, at: '', route: COURSES[next?.get('route')] ? next.get('route') : COURSES[saved.route] ? saved.route : 'Hill climb', paint: PAINTS[saved.paint] ? saved.paint : 'Silver', car: CARS[saved.car] ? saved.car : 'Sport', onPaint() { }, onCar() { }, onScreen() { }, onRace() { }, onTwo() { }, onWatch() { }, onCourse: null, onMap() { } }; sound.on = saved.sound !== 'Off';
 let picked; front.picked = new Promise(r => { picked = r; }); // settles once there is a course to build
 
 function show(at) {
@@ -26,6 +27,9 @@ front.ready = () => { $('load').hidden = true; $('fRow').hidden = $('fChange').h
 // ---------------------------------------------------------------- paint
 { const box = $('fPaint'); for (const k in PAINTS) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', k); b.dataset.v = k; b.style.setProperty('--c', PAINTS[k][0]); b.onclick = () => paint(k); box.append(b); } }
 function paint(k) { front.paint = k; for (const b of $('fPaint').children) b.setAttribute('aria-checked', b.dataset.v === k); $('fName').textContent = k; store.set('set', { ...store.get('set', {}), paint: k }); front.onPaint(k); }
+{ const box = $('fRide'); for (const k in CARS) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = k; b.textContent = CARS[k]; b.onclick = () => { if (front.car !== k) ride(k); }; box.append(b); } }
+function ride(k, first) { front.car = k; for (const b of $('fRide').children) b.setAttribute('aria-checked', b.dataset.v === k); $('fColour').hidden = k !== 'Sport'; if (first) return; store.set('set', { ...store.get('set', {}), car: k }); front.onCar(k); }
+front.ride = k => ride(k); front.wait = on => { for (const b of $('fRow').children) b.disabled = on; $('fRide').classList.toggle('busy', on); };
 
 // ---------------------------------------------------------------- the map
 const svg = $('fSvg'), roads = {}, tags = [], view = { x: MAP.x, y: MAP.y, w: MAP.w, h: MAP.h }; let run = 0, box = { w: 1, h: 1 };
@@ -45,7 +49,7 @@ function frame() { // roads and labels keep their size on screen while the map g
 function size() { const r = $('fRelief').getBoundingClientRect(); if (r.width) box = { w: r.width, h: r.height }; }
 function choose(k, now) {
   front.route = k; const c = COURSES[k]; for (const r in roads) roads[r].classList.toggle('on', r === k); svg.append(roads[k], car, start, ...tags.map(t => t[0])); start.at = bounds(k).p[0];
-  for (const b of $('fList').children) { const on = b.dataset.v === k; b.setAttribute('aria-checked', on); const L = store.get('laps', {}), t = COURSES[b.dataset.v].best.map(q => L[q]?.[0]?.t).filter(Boolean); b.lastChild.textContent = t.length ? 'Best ' + fmt(Math.min(...t)) : ''; }
+  for (const b of $('fList').children) { const on = b.dataset.v === k; b.setAttribute('aria-checked', on); const L = store.get('laps', {}), t = COURSES[b.dataset.v].best.map(q => L[q + (front.car === 'Tor' ? ' tor' : '')]?.[0]?.t).filter(Boolean); b.lastChild.textContent = t.length ? 'Best ' + fmt(Math.min(...t)) : ''; }
   start.style.display = car.style.display = c.free ? 'none' : ''; $('fProfile').hidden = !!c.free; $('fGo').textContent = c.free ? 'Drive these roads' : 'Drive this course'; $('fText').textContent = c.text; if (!c.free) { const n = c.e.length - 1, P = c.e.map((v, i) => `${(i / n * 300).toFixed(1)} ${(44 - v / 300 * 40).toFixed(1)}`).join('L'); $('fHill').innerHTML = `<path class="fill" d="M0 48L${P}L300 48Z"/><path class="top" d="M${P}"/>`; $('fClimb').textContent = c.up + ' m of climbing'; }
   car.replaceChildren(); if (c.free) { /* nothing to follow round */ } else if (!still) car.append(el('animateMotion', { dur: c.km * .9 + 's', repeatCount: 'indefinite', path: c.d })); else car.setAttribute('cx', -99);
   size(); const to = aim(k), from = { ...view }, t0 = performance.now(), id = ++run; if (now || still) { Object.assign(view, to); frame(); return; }
@@ -60,4 +64,4 @@ $('fGo').onclick = () => { if (front.onCourse) { front.onCourse(front.route); re
 $('fBack').onclick = () => { if (front.onCourse) front.done(); else show('title'); };
 $('fRace').onclick = () => front.onRace(); $('fWatch').onclick = () => front.onWatch(); $('fTwo').onclick = () => front.onTwo(); $('fChange').onclick = () => front.onMap(); $('fSet').onclick = () => { $('settings').hidden = false; }; $('fFull').onclick = () => $('full').click(); if (!document.fullscreenEnabled) $('fFull').hidden = true;
 addEventListener('error', e => { if (e.target?.src?.endsWith('main.js')) front.fail(); }, true);
-paint(front.paint); if (next) garage(); else show('title');
+paint(front.paint); ride(front.car, true); if (next) garage(); else show('title');

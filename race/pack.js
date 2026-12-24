@@ -1,13 +1,13 @@
-// The race: seven rivals with the same car and the same physics as yours, how they drive, and what happens when cars touch.
-import { Car, CAR } from './physics.js';
+// The race: seven rivals in sports cars, with the same physics as yours, how they drive, and what happens when cars touch.
+import { Car } from './physics.js';
 import { follow } from './driver.js';
 import { HALF } from './track.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const LEVELS = { Club: .90, Pro: .985, Elite: 1.03 }, SLACK = { Club: .05, Pro: .02, Elite: 0 }; // pace, and how far a leader will ease off to keep you in the race
-const TUNE = { Elite: [1.14, 1.06] }; // the quickest rivals also have a little more engine and grip than you. Your own car is never changed
+const TUNE = { Elite: [1.14, 1.06] }; // the quickest rivals also have a little more engine and grip than you. Your own car is never changed. If you bring something slower, every sports car is held to about what yours can do, so that it is still a race
 export const RIVALS = [['Wren', 'Red'], ['Idris', 'Yellow'], ['Maeve', 'Blue'], ['Tomas', 'Green'], ['Priya', 'Orange'], ['Callum', 'White'], ['Noor', 'Violet']];
 const EDGE = HALF - 1.0, SIDE = 2.2; // how far out a driver will put the car, and the room left beside another
-const C3 = [-1.42, -.2, 1.02], RAD = .93; // three circles stand in for the body when cars touch
+const RAD = .93; // three circles stand in for the body when cars touch
 
 export function makePack(T, me, rivals = RIVALS.length) {
   const P = { T, cars: [], all: [], t: 0, on: false, idle: 0, laps: 1, level: 'Pro' }, L = T.L;
@@ -17,7 +17,7 @@ export function makePack(T, me, rivals = RIVALS.length) {
 
   const slot = k => { const s = T.s0 - 7 - k * 7.5; return [T.ix(Math.round(s / T.ds)), k % 2 ? 1.75 : -1.75]; };
   P.grid = () => { // the quickest start at the front, you start at the back
-    P.t = 0; P.on = false; P.blast = null; for (const e of P.cars) e.car.tune = !e.human && TUNE[P.level] || null; for (const e of P.all) { e.out = 0; e.crashed = false; } const order = [...P.cars].sort((a, b) => b.skill - a.skill); order.push(P.me);
+    P.t = 0; P.on = false; P.blast = null; { const m = me.c.match; for (const e of P.cars) { const t = !e.human && TUNE[P.level] || null; e.car.tune = m ? [m[0] * (t ? t[0] : 1), m[1] * (t ? t[1] : 1)] : t; } } for (const e of P.all) { e.out = 0; e.crashed = false; } const order = [...P.cars].sort((a, b) => b.skill - a.skill); order.push(P.me);
     order.forEach((e, k) => { const [i, lat] = slot(k); put(e, i, lat, 0); e.prog = T.wrap(e.s - T.s0); e.done = 0; e.lap = 0; e.off = e.want = lat - T.line[i]; e.stuck = 0; }); rank();
   };
   function put(e, i, lat, v) { e.car.place(T.at(i, lat), Math.atan2(-T.TX[i], -T.TZ[i]), i); T.ground(e.car.p[0], e.car.p[2], e.car.cg); e.s = e.car.cg.s; if (v) { const c = e.car, m = c.m; c.v = [-m[2] * v, -m[5] * v, -m[8] * v]; for (const w of c.wh) w.w = v / w.R; } }
@@ -69,10 +69,10 @@ export function makePack(T, me, rivals = RIVALS.length) {
   // contact between cars: push them apart and swap momentum at the point of touch, with a little rub
   P.touch = () => { const A = P.all; P.bump = 0; for (const e of A) e.car.knock = 0;
     for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) { if (A[i].out === 3 || A[j].out === 3) continue; const a = A[i].car, b = A[j].car, dx = b.p[0] - a.p[0], dz = b.p[2] - a.p[2]; if (dx * dx + dz * dz > 26 || Math.abs(a.p[1] - b.p[1]) > 1.2) continue;
-      let best = 0, ra, rb, nx, nz; for (const u of C3) for (const w of C3) { const ax = a.m[2] * u, az = a.m[8] * u, bx = b.m[2] * w, bz = b.m[8] * w, ex = dx + bx - ax, ez = dz + bz - az, d = Math.hypot(ex, ez) || 1e-6, pen = 2 * RAD - d; if (pen > best) { best = pen; nx = ex / d; nz = ez / d; ra = [ax + nx * RAD, az + nz * RAD]; rb = [bx - nx * RAD, bz - nz * RAD]; } }
+      let best = 0, ra, rb, nx, nz; for (const u of a.c.touch) for (const w of b.c.touch) { const ax = a.m[2] * u, az = a.m[8] * u, bx = b.m[2] * w, bz = b.m[8] * w, ex = dx + bx - ax, ez = dz + bz - az, d = Math.hypot(ex, ez) || 1e-6, pen = 2 * RAD - d; if (pen > best) { best = pen; nx = ex / d; nz = ez / d; ra = [ax + nx * RAD, az + nz * RAD]; rb = [bx - nx * RAD, bz - nz * RAD]; } }
       if (!best) continue; for (const [c, q] of [[a, -1], [b, 1]]) { c.p[0] += nx * best * .5 * q; c.p[2] += nz * best * .5 * q; }
       const wa = a.toW(...a.o)[1], wb = b.toW(...b.o)[1], vx = b.v[0] + wb * rb[1] - a.v[0] - wa * ra[1], vz = b.v[2] - wb * rb[0] - a.v[2] + wa * ra[0], vn = vx * nx + vz * nz; if (vn >= 0) continue;
-      const cr = (r, x, z) => r[1] * x - r[0] * z, hit = (x, z, k) => { const m = 1 / CAR.mass, I = 1 / (CAR.I[1] * 1.6), j = k / (2 * m + cr(ra, x, z) ** 2 * I + cr(rb, x, z) ** 2 * I); for (const [c, r, q] of [[a, ra, -1], [b, rb, 1]]) { c.v[0] += x * j * m * q; c.v[2] += z * j * m * q; const w = cr(r, x, z) * j * I * q; c.o[1] += w * c.m[4]; } return j; };
+      const cr = (r, x, z) => r[1] * x - r[0] * z, hit = (x, z, k) => { const ma = 1 / a.c.mass, mb = 1 / b.c.mass, Ia = 1 / (a.c.I[1] * 1.6), Ib = 1 / (b.c.I[1] * 1.6), j = k / (ma + mb + cr(ra, x, z) ** 2 * Ia + cr(rb, x, z) ** 2 * Ib); for (const [c, r, q, m, I] of [[a, ra, -1, ma, Ia], [b, rb, 1, mb, Ib]]) { c.v[0] += x * j * m * q; c.v[2] += z * j * m * q; const w = cr(r, x, z) * j * I * q; c.o[1] += w * c.m[4]; } return j; };
       hit(nx, nz, -vn * 1.18); const tx = -nz, tz = nx, vt = vx * tx + vz * tz; hit(tx, tz, clamp(-vt * .35, -1.2 * -vn * .3, 1.2 * -vn * .3));
       if (-vn > 1.8) { a.blows?.push([[ra[0], 0, ra[1]], [-nx, 0, -nz], -vn * .75]); b.blows?.push([[rb[0], 0, rb[1]], [nx, 0, nz], -vn * .75]); } a.knock = Math.max(a.knock, -vn); b.knock = Math.max(b.knock, -vn); const at = [a.p[0] + ra[0], a.p[1], a.p[2] + ra[1]]; if (i === 0) { P.bump = Math.max(P.bump, -vn); } if (-vn > 1.2) (P.sparks ||= []).push([at, -vn, a.v]); } };
   return P;

@@ -171,6 +171,8 @@ body.touch #dial{left:auto;right:12px;bottom:192px;width:104px;height:104px;tran
 @media(max-height:430px) and (max-width:800px){#fRow button{font-size:15px;padding-left:8px;padding-right:8px}#fRow .main{font-size:18px}#fPaint button{width:32px;min-width:32px}#fPaint button::before{inset:9px 3px}}
 @media(orientation:portrait){#fEnd{flex:none}#fRow{display:grid;grid-template-columns:1fr 1fr 1fr}#fRow .main{grid-column:1/-1;order:-1}#fRow button{padding:0 6px}#fRow:has(#fTwo.main) #fRace{order:0}#front[data-at=home]::before{background:linear-gradient(#14171a99,#14171a00 26%,#14171a00 44%,#14171ae6 66%)}}
 @media(orientation:portrait) and (max-width:700px){#end{grid-template-columns:1fr;gap:14px}#stats{grid-template-columns:repeat(3,1fr);gap:10px}#stats dd{font-size:19px}#end #res{grid-column:1;grid-row:auto;font-size:15px}#end #res td{height:24px;padding-top:1px;padding-bottom:1px}#podium .p1 b{height:92px}#podium .p2 b{height:66px}#podium .p3 b{height:46px}#row button{flex:1 1 calc(50% - 4px)!important;max-width:none!important;padding:0 6px;background:#33373b}#row #go{flex-basis:100%!important}#tips{left:50%;right:auto;transform:translateX(-50%)}#hint{top:33%;font-size:17px;width:max-content}}
+/* which car */
+#fPick{flex:none;display:grid;gap:12px;justify-items:start}#fRide button{min-height:46px;padding:0 18px;font-weight:600;font-size:17px;white-space:nowrap}#fRide [aria-checked=true]{background:var(--white);color:var(--ink)}#fRide.busy [aria-checked=true]{opacity:.6}#fRow button:disabled{opacity:.45}@media(orientation:portrait){#fPick{justify-items:stretch}#fRide{display:grid;grid-template-columns:1fr 1fr}#fRide button{min-height:50px}}@media(max-height:430px){#fPick{gap:4px}#fRide button{min-height:38px;padding:0 13px;font-size:15px}}
 /* free drive: no places, laps or clock, and a map you can open */
 #fSvg .net .edge{stroke-width:calc(3px*var(--k))}#fSvg .net .way{stroke-width:calc(1.3px*var(--k));opacity:.35}#fSvg .net .hit{display:none}#fSvg .net.on .edge{stroke-width:calc(5.5px*var(--k))}#fSvg .net.on .way{stroke-width:calc(2.8px*var(--k));opacity:1;stroke-dasharray:none;animation:none}
 .free :is(#pos,#info,#best,#tower,#bFilm,#lights,#watch,#again){display:none}.free #map{pointer-events:auto;cursor:pointer;touch-action:manipulation}body:not(.free) #mapB{display:none}
@@ -222,7 +224,7 @@ body.touch #dial{left:auto;right:12px;bottom:192px;width:104px;height:104px;tran
   <section id="f-garage" hidden>
     <header><h2 id="fCourse"></h2><p id="fSum"></p><button id="fChange" hidden>Change course</button></header><button id="fFull" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
     <div id="fBar">
-      <div id="fColour"><p>Your colour: <b id="fName"></b></p><div id="fPaint" role="radiogroup" aria-label="Your colour"></div></div>
+      <div id="fPick"><div id="fRide" class="seg" role="radiogroup" aria-label="Your car"></div><div id="fColour"><p>Your colour: <b id="fName"></b></p><div id="fPaint" role="radiogroup" aria-label="Your colour"></div></div></div>
       <div id="fEnd"><div id="load"><span id="lm" role="status">Loading the car</span><progress id="lp" max="1" value="0"></progress></div><div id="fRow" hidden><button id="fRace" class="main">Race</button><button id="fTwo">Two players</button><button id="fWatch">Watch</button><button id="fSet">Settings</button></div></div>
     </div>
   </section>

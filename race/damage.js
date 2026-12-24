@@ -2,8 +2,7 @@
 // Bodywork is bent once, when the hit happens, so an undamaged car and a damaged one cost the same to draw.
 // Model space: x runs from the nose (-1) to the tail (3.5), y up, z to the driver's left.
 import * as T from 'three';
-import { CAR } from './physics.js';
-const clamp = (x, a, b) => x < a ? a : x > b ? b : x, BACK = CAR.L * (1 - CAR.front);
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const PANEL = { // where a loose panel hangs from, how hard a knock loosens it
   1: { at: [-.35, .45, 0], hang: 34 }, 2: { at: [2.75, .5, 0], hang: 34 }, 3: { at: [.6, .86, 0], hang: 50 }, 4: { at: [2.85, .97, 0], hang: 55 }, 5: { at: [.95, .9, .8], hang: 22 }, 6: { at: [.95, .9, -.8], hang: 22 } };
 
@@ -49,6 +48,7 @@ export function makeDamage({ table }) {
   D.add = (car, model, meshes, o = {}) => { // meshes: [{ mesh, key, soft }], with each mesh's matrix already in model space
     const e = { car, model, meshes, u: o.u || {}, still: o.still, name: o.name, queue: [], t: 0 }; for (const m of meshes) { m.geo = m.mesh.geometry; m.mat0 = m.mesh.matrix.clone(); m.s = new T.Vector3().setFromMatrixScale(m.mat0).x; const p = m.mat0.elements; m.o = [p[12], p[13], p[14]]; }
     clean(e); D.cars.push(e); return e; };
+  D.wear = e => { D.cars = [e, ...D.cars.filter(o => o.car !== e.car)]; clean(e); }; // the player has changed cars
   function clean(e) { for (const m of e.meshes) { if (m.mesh.geometry !== m.geo) { m.mesh.geometry.dispose(); m.mesh.geometry = m.geo; } m.bent = null; m.gone = 0; } for (const g of e.guts || []) e.model.remove(g); for (const k in e.loose || {}) e.loose[k].g.parent?.remove(e.loose[k].g); e.guts = []; e.loose = {}; e.strain = [0, 0, 0, 0, 0, 0, 0]; e.lamp = [0, 0, 0, 0]; e.car.broken = e.lamp; e.queue.length = 0; e.car.blows = []; e.u.uDirt && (e.u.uDirt.value = 0); e.u.uChar && (e.u.uChar.value = 0); e.total = 0; }
   const of = car => D.cars.find(e => e.car === car);
   D.char = (car, on) => { const e = of(car); if (!e) return; if (e.u.uChar) e.u.uChar.value = on ? 1 : 0; if (on) e.lamp.fill(1); }; // burnt out: black paint and no lights
@@ -81,7 +81,7 @@ export function makeDamage({ table }) {
 
   const model = (car, w) => { const b = car.toB(...w); return [b[2], b[1], -b[0]]; };
   D.hit = null; // called as (car, speed, part) when something breaks, for sound
-  function take(e, b) { const [at, dir, v] = b, c = e.car, r = model(c, at), d = model(c, dir), l = Math.hypot(...d) || 1; for (let k = 0; k < 3; k++) d[k] /= l; const p = [r[0] + BACK + d[0] * .06, clamp(r[1] + CAR.cg, .34, .72) + .03, r[2] + d[2] * .06]; if (b[3]) p[1] = .62; d[1] = 0;
+  function take(e, b) { const [at, dir, v] = b, c = e.car, r = model(c, at), d = model(c, dir), l = Math.hypot(...d) || 1; for (let k = 0; k < 3; k++) d[k] /= l; const p = [r[0] + c.c.L * (1 - c.c.front) + d[0] * .06, clamp(r[1] + c.c.cg, .34, .72) + .03, r[2] + d[2] * .06]; if (b[3]) p[1] = .62; d[1] = 0;
     dent(e, p, d, v); e.total += Math.max(0, v - 2); if (v < 4) return; const s = v - 3.5, st = e.strain, front = p[0] < -.15, rear = p[0] > 2.6, sideways = Math.abs(d[2]) > .75;
     [[-.46, .7, .68], [-.46, .7, -.68], [3.25, .77, .55], [3.25, .77, -.55]].forEach((q, i) => { const f = Math.hypot(p[0] - q[0], (p[1] - q[1]) * .5, p[2] - q[2]); if (f < .75) e.lamp[i] = Math.min(1, e.lamp[i] + s * .08 * (1 - f / .75)); });
     if (front && v > 13) dent(e, [.52 + Math.random() * .2, 1.02, clamp(p[2], -.4, .4) + (Math.random() - .5) * .3], [1, 0, 0], 2, true); // the shock reaches the windscreen
