@@ -13,5 +13,6 @@ export const STEER = { k: .25 };
 export function follow(car, T, pace = 1, cap = 99, off = 0) {
   const g = car.cg, v = Math.max(car.speed, 3), look = 4.5 + v * .40, k = Math.round(look / T.ds), i = T.ix(g.i + k), a = T.at(i, clamp(T.line[i] + off, -2.75, 2.75));
   const b = car.toB(a[0] - car.p[0], 0, a[2] - car.p[2]), kap = 2 * b[0] / (b[0] * b[0] + b[2] * b[2]), st = Math.atan(kap * CAR.L) + kap * v * v * .0022;
-  const pre = Math.round(v * .12 / T.ds), tv = Math.min(cap, T.lineV[T.ix(g.i + pre)] * pace), e = tv - v; return { steer: clamp(st + clamp(car.beta, -.4, .4) * .6, -.5, .5), throttle: clamp(e * .5, 0, 1), brake: clamp(-e * .28, 0, 1) };
+  const pre = Math.round(v * .12 / T.ds), tv = Math.min(cap, T.lineV[T.ix(g.i + pre)] * pace), e = tv - v, d = T.C.big ? .05 * clamp((v - 28) / 14, 0, 1) : 0, slide = car.beta - clamp(car.beta, -d, d); // a fast bend always takes a little slip: that much needs no correcting
+  return { steer: clamp(st + clamp(slide, -.4, .4) * .6, -.5, .5), throttle: clamp(e * .5, 0, 1), brake: clamp(-e * .28, 0, 1) };
 }
