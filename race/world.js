@@ -137,6 +137,9 @@ export function makeSolids(list) {
 export async function makeWorld(R, scene, trk, step, land) {
   farPlace(trk.C.far);
   const { n, ds, X, Z, TX, TZ, WL, WR, K, s0, s1 } = trk, { D, near, far } = land, noise = noiseTex(), W = { update: [] }, H = trk.H; W.H = H;
+  // how far a spot is from the edge of the tarmac, below nothing when it is on the road
+  const beside = (x, z) => { const q = trk.near(x, z); return q < 0 ? 99 : Math.abs(trk.where(x, z, q).lat) - HALF; };
+  for (const t of D.trees) if (t[2] === 3) t[3] = Math.min(t[3], Math.max(.3, beside(t[0], t[1]) / 2.6)); // low thorns beside the road are kept small enough to stay off it
   scene.fog = new T.FogExp2('#9fb4cc', L.fog);
 
   // ---------- sky, drawn once into a texture
@@ -322,7 +325,7 @@ export async function makeWorld(R, scene, trk, step, land) {
   const grown = k => (o, e, c) => { o.rotation.y = k === 3 ? Math.PI * .1 + (e[5] - .5) : e[3]; const q = e[4] * (k === 0 ? 1.12 : 1.05); o.scale.set(q, q * (.86 + e[5] * .3), q); c.used = 1; const v = .72 + e[5] * .5, w = (e[5] * 7) % 1; { const b = [1.05, 1.0, 1.15, .72, .82][k]; c.setRGB(v * b * (.94 + w * .26), v * b, v * b * (.95 - w * .12)); } };
   W.plants = NEAR.map((g, k) => inst(scene, g, treeMat, plants[k], grown(k), 2, 140, true).map(m => (m.kind = k, m))).flat(); W.woods = FAR.map((g, k) => inst(scene, g, treeMats[2], plants[k], grown(k), false, 1100, true)).flat(); W.trees = makeTrees({ scene, H, list: D.trees, near: W.plants, far: W.woods }); // the distant ones go in big groups, because every group is a separate order to the graphics card
   for (const m of W.plants) { m.lod = [m]; { const f = new T.InstancedMesh(MID[m.kind], treeMats[1], m.count); f.castShadow = true; f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; scene.add(f); m.lod.push(f); } }
-  { const g = cards([[0, 0, 0, 1], [.2, .15, .1, .9]], .50, [0, -.4, 0], .85, 1); W.tufts = inst(scene, g, LEAFM, leaves, (o, e, c) => { o.rotation.y = e[3]; o.scale.setScalar(e[4]); c.used = 1; const v = .55 + e[5] * .4; c.setRGB(v, v * 1.05, v * .8); }, 3, 120); }
+  { const g = cards([[0, 0, 0, 1], [.2, .15, .1, .9]], .50, [0, -.4, 0], .85, 1); W.tufts = inst(scene, g, LEAFM, leaves.filter(e => beside(e[0], e[2]) > .55), (o, e, c) => { o.rotation.y = e[3]; o.scale.setScalar(e[4]); c.used = 1; const v = .55 + e[5] * .4; c.setRGB(v, v * 1.05, v * .8); }, 3, 120); }
   await step(.72);
 
   // ---------- heather, moor grass and bracken beside the road
@@ -346,6 +349,7 @@ export async function makeWorld(R, scene, trk, step, land) {
     if (rnd() < .8) { const o = -up * (7 + rnd() * 22), px = x + nx * o + (rnd() - .5) * 8, pz = z + nz * o + (rnd() - .5) * 8, s = .7 + rnd() ** 2 * 2.6; small[Math.floor(rnd() * 2)].push([px, near.at(px, pz) + s * .15, pz, rnd() * 6.28, s * 1.5, s, s * 1.2, rnd() * .5]); } }
   for (const [x, z] of D.rocks) for (let q = 0; q < 5; q++) { const s = 1.6 + rnd() * 2.4, px = x + (rnd() - .5) * 11, pz = z + (rnd() - .5) * 11; crag[q % 3].push([px, near.at(px, pz) + s * .3, pz, rnd() * 6, s * 1.6, s * 1.1, s * 1.3]); }
   for (let t = 0; t < 1500; t++) { const i = Math.floor(rnd() * n), sd = rnd() < .5 ? -1 : 1, l = 8 + rnd() ** 2 * 130, x = X[i] - TZ[i] * sd * l, z = Z[i] + TX[i] * sd * l, c = near.cls(x, z); if (c !== 1 && c !== 2 && c !== 8 && c !== 5 || vn(x * .02, z * .02) < .52) continue; const q = trk.near(x, z), w = q < 0 ? 99 : Math.abs(trk.where(x, z, q).lat); if (w < 7 || w < 24.5 && Math.abs(l) < 7) continue; if (w < 25) continue; const s = .3 + rnd() ** 3 * 1.7; small[t % 2].push([x, H(x, z) + s * .1, z, rnd() * 6, s * 1.6, s, s * 1.2, rnd() * .4]); }
+  const clear = L => L.filter(e => beside(e[0], e[2]) > .62 * Math.hypot(e[4], e[6]) + .8); for (const S of [crag, small]) S.forEach((L, i) => { S[i] = clear(L); }); // no rock may reach the road
   W.crags = crag.map((L, v) => inst(scene, blockG(v + 1), rockMat, L, (o, e) => { o.rotation.set(e[7] || 0, e[3], (e[7] || 0) * .6); o.scale.set(e[4], e[5], e[6]); }, 2, 420).map(m => { const far = blockG(v + 1, [4, 5, 1]); m.lod = new T.InstancedMesh(far, rockMat, m.count); m.lod.instanceMatrix = m.instanceMatrix; m.lod.boundingSphere = m.boundingSphere; m.lod.matrixAutoUpdate = false; m.lod.visible = false; scene.add(m.lod); return m; })).flat();
   W.small = small.map((L, v) => inst(scene, blockG(v + 1, [3, 3, 3]), rockMat, L, (o, e) => { o.rotation.set(e[7] || 0, e[3], (e[7] || 0) * .6); o.scale.set(e[4], e[5], e[6]); }, 2, 200)).flat();
   await step(.9);
