@@ -9,10 +9,10 @@ export const RIVALS = [['Wren', 'Red'], ['Idris', 'Yellow'], ['Maeve', 'Blue'], 
 const EDGE = HALF - 1.0, SIDE = 2.2; // how far out a driver will put the car, and the room left beside another
 const C3 = [-1.42, -.2, 1.02], RAD = .93; // three circles stand in for the body when cars touch
 
-export function makePack(T, me) {
+export function makePack(T, me, rivals = RIVALS.length) {
   const P = { T, cars: [], all: [], t: 0, on: false, idle: 0, laps: 1, level: 'Pro' }, L = T.L;
   const entry = (car, name, paint, skill) => ({ car, name, paint, skill, prog: 0, s: 0, off: 0, want: 0, done: 0, lap: 0, stuck: 0, seed: skill * 97 % 1, thr: 1, out: 0 });
-  P.me = entry(me, 'You', '', 0); RIVALS.forEach(([n, p], i) => { const c = new Car((x, z, o) => T.ground(x, z, o)); c.rate = 360; P.cars.push(entry(c, n, p, i / 6)); }); P.all = [P.me, ...P.cars];
+  P.me = entry(me, 'You', '', 0); RIVALS.slice(0, rivals).forEach(([n, p], i) => { const c = new Car((x, z, o) => T.ground(x, z, o)); c.rate = 360; P.cars.push(entry(c, n, p, i / 6)); }); P.all = [P.me, ...P.cars];
   P.goal = () => (P.laps - 1) * L + T.s1 - T.s0;
 
   const slot = k => { const s = T.s0 - 7 - k * 7.5; return [T.ix(Math.round(s / T.ds)), k % 2 ? 1.75 : -1.75]; };

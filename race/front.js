@@ -18,7 +18,7 @@ function show(at) {
 }
 front.close = () => show('');
 let from = ''; front.home = () => show('home'); front.map = done => { from = front.at; front.onCourse = done; show('map'); }; front.done = () => show(from); // the map again, from the first screen and back
-front.about = (route, line, two) => { front.route = route; $('fCourse').textContent = route; $('fSum').textContent = line; $('fRace').classList.toggle('main', !two); $('fTwo').classList.toggle('main', !!two); };
+front.about = (route, line, two) => { front.route = route; $('fCourse').textContent = route; $('fSum').textContent = line; { const free = !!COURSES[route].free; $('fRace').textContent = free ? 'Drive' : 'Race'; $('fTwo').hidden = $('fWatch').hidden = free; } $('fRace').classList.toggle('main', !two); $('fTwo').classList.toggle('main', !!two); };
 front.progress = (msg, v) => { $('lm').textContent = msg; if (v !== undefined) $('lp').value = v; };
 front.fail = () => { $('lm').textContent = 'The game did not load. Reload the page to try again.'; $('lp').hidden = true; if (front.at !== 'garage') show('garage'); };
 front.ready = () => { $('load').hidden = true; $('fRow').hidden = $('fChange').hidden = false; $('f-garage').classList.add('ready'); };
@@ -28,15 +28,15 @@ front.ready = () => { $('load').hidden = true; $('fRow').hidden = $('fChange').h
 function paint(k) { front.paint = k; for (const b of $('fPaint').children) b.setAttribute('aria-checked', b.dataset.v === k); $('fName').textContent = k; store.set('set', { ...store.get('set', {}), paint: k }); front.onPaint(k); }
 
 // ---------------------------------------------------------------- the map
-const svg = $('fSvg'), roads = {}, tags = [], view = { x: 0, y: 0, w: MAP.w, h: MAP.h }; let run = 0, box = { w: 1, h: 1 };
-{ svg.append(el('image', { href: MAP.file, width: MAP.w, height: MAP.h, preserveAspectRatio: 'none' }));
-  for (const k in COURSES) { const d = COURSES[k].d, hit = el('path', { d, class: 'hit' }); hit.onclick = () => choose(k); roads[k] = el('g', { class: 'road' }, [el('path', { d, class: 'edge' }), el('path', { d, class: 'way', pathLength: 100 }), hit]); svg.append(roads[k]); }
+const svg = $('fSvg'), roads = {}, tags = [], view = { x: MAP.x, y: MAP.y, w: MAP.w, h: MAP.h }; let run = 0, box = { w: 1, h: 1 };
+{ svg.append(el('image', { href: MAP.file, x: MAP.x, y: MAP.y, width: MAP.w, height: MAP.h, preserveAspectRatio: 'none' }));
+  for (const k in COURSES) { const d = COURSES[k].d, hit = el('path', { d, class: 'hit' }); hit.onclick = () => choose(k); roads[k] = el('g', { class: COURSES[k].free ? 'road net' : 'road' }, [el('path', { d, class: 'edge' }), el('path', { d, class: 'way', pathLength: 100 }), hit]); svg.append(roads[k]); }
   for (const [name, x, y, dx, dy] of PLACES) { const t = el('text', { 'text-anchor': 'middle' }); t.textContent = name; tags.push([t, x, y, dx, dy]); svg.append(t); }
-  for (const k in COURSES) { const c = COURSES[k], b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'), t = document.createElement('em'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = k; n.textContent = k; s.textContent = c.km.toFixed(1) + (c.oneWay ? ' km, one way' : ' km a lap'); b.append(n, s, t); b.onclick = () => choose(k); $('fList').append(b); } }
+  for (const k in COURSES) { const c = COURSES[k], b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'), t = document.createElement('em'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = k; n.textContent = k; s.textContent = c.free ? c.km + ' km of roads' : c.km.toFixed(1) + (c.oneWay ? ' km, one way' : ' km a lap'); b.append(n, s, t); b.onclick = () => choose(k); $('fList').append(b); } }
 const start = el('g', { class: 'start' }, [el('circle', { r: 7 }), el('path', { d: 'M-3 -3.4h3v3.4h3v3.4h-3v-3.4h-3z' })]), car = el('circle', { class: 'car', r: 4.4 }); svg.append(car, start);
-function bounds(k) { const p = COURSES[k].d.slice(1).split(' ').map(q => q.split(',').map(Number)), X = p.map(q => q[0]), Y = p.map(q => q[1]); return { p, x0: Math.min(...X), x1: Math.max(...X), y0: Math.min(...Y), y1: Math.max(...Y) }; }
+function bounds(k) { const p = COURSES[k].d.slice(1).split(/[ M]/).map(q => q.split(',').map(Number)), X = p.map(q => q[0]), Y = p.map(q => q[1]); return { p, x0: Math.min(...X), x1: Math.max(...X), y0: Math.min(...Y), y1: Math.max(...Y) }; }
 function aim(k) { // the course fills the frame, and the frame never leaves the map
-  const b = bounds(k), a = box.w / box.h; let w = Math.max((b.x1 - b.x0) * 1.24, (b.y1 - b.y0) * 1.42 * a); w = Math.min(w, MAP.w, MAP.h * a); const h = w / a; return { x: clamp((b.x0 + b.x1 - w) / 2, 0, MAP.w - w), y: clamp((b.y0 + b.y1 - h) / 2, 0, MAP.h - h), w, h };
+  const b = bounds(k), a = box.w / box.h; let w = Math.max((b.x1 - b.x0) * 1.24, (b.y1 - b.y0) * 1.42 * a); if (COURSES[k].free) w = MAP.w; w = Math.min(w, MAP.w, MAP.h * a); const h = w / a; return { x: clamp((b.x0 + b.x1 - w) / 2, 0, MAP.w - w), y: clamp((b.y0 + b.y1 - h) / 2, MAP.y, MAP.y + MAP.h - h), w, h };
 }
 function frame() { // roads and labels keep their size on screen while the map grows under them
   const k = view.w / box.w; svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`); svg.style.setProperty('--k', k);
@@ -46,8 +46,8 @@ function size() { const r = $('fRelief').getBoundingClientRect(); if (r.width) b
 function choose(k, now) {
   front.route = k; const c = COURSES[k]; for (const r in roads) roads[r].classList.toggle('on', r === k); svg.append(roads[k], car, start, ...tags.map(t => t[0])); start.at = bounds(k).p[0];
   for (const b of $('fList').children) { const on = b.dataset.v === k; b.setAttribute('aria-checked', on); const L = store.get('laps', {}), t = COURSES[b.dataset.v].best.map(q => L[q]?.[0]?.t).filter(Boolean); b.lastChild.textContent = t.length ? 'Best ' + fmt(Math.min(...t)) : ''; }
-  $('fText').textContent = c.text; { const n = c.e.length - 1, P = c.e.map((v, i) => `${(i / n * 300).toFixed(1)} ${(44 - v / 300 * 40).toFixed(1)}`).join('L'); $('fHill').innerHTML = `<path class="fill" d="M0 48L${P}L300 48Z"/><path class="top" d="M${P}"/>`; $('fClimb').textContent = c.up + ' m of climbing'; }
-  car.replaceChildren(); if (!still) car.append(el('animateMotion', { dur: c.km * .9 + 's', repeatCount: 'indefinite', path: c.d })); else car.setAttribute('cx', -99);
+  start.style.display = car.style.display = c.free ? 'none' : ''; $('fProfile').hidden = !!c.free; $('fGo').textContent = c.free ? 'Drive these roads' : 'Drive this course'; $('fText').textContent = c.text; if (!c.free) { const n = c.e.length - 1, P = c.e.map((v, i) => `${(i / n * 300).toFixed(1)} ${(44 - v / 300 * 40).toFixed(1)}`).join('L'); $('fHill').innerHTML = `<path class="fill" d="M0 48L${P}L300 48Z"/><path class="top" d="M${P}"/>`; $('fClimb').textContent = c.up + ' m of climbing'; }
+  car.replaceChildren(); if (c.free) { /* nothing to follow round */ } else if (!still) car.append(el('animateMotion', { dur: c.km * .9 + 's', repeatCount: 'indefinite', path: c.d })); else car.setAttribute('cx', -99);
   size(); const to = aim(k), from = { ...view }, t0 = performance.now(), id = ++run; if (now || still) { Object.assign(view, to); frame(); return; }
   const go = t => { if (id !== run) return; const u = clamp((t - t0) / 650, 0, 1), e = 1 - (1 - u) ** 3; for (const q in to) view[q] = from[q] + (to[q] - from[q]) * e; frame(); if (u < 1) requestAnimationFrame(go); }; requestAnimationFrame(go);
 }

@@ -171,6 +171,13 @@ body.touch #dial{left:auto;right:12px;bottom:192px;width:104px;height:104px;tran
 @media(max-height:430px) and (max-width:800px){#fRow button{font-size:15px;padding-left:8px;padding-right:8px}#fRow .main{font-size:18px}#fPaint button{width:32px;min-width:32px}#fPaint button::before{inset:9px 3px}}
 @media(orientation:portrait){#fEnd{flex:none}#fRow{display:grid;grid-template-columns:1fr 1fr 1fr}#fRow .main{grid-column:1/-1;order:-1}#fRow button{padding:0 6px}#fRow:has(#fTwo.main) #fRace{order:0}#front[data-at=home]::before{background:linear-gradient(#14171a99,#14171a00 26%,#14171a00 44%,#14171ae6 66%)}}
 @media(orientation:portrait) and (max-width:700px){#end{grid-template-columns:1fr;gap:14px}#stats{grid-template-columns:repeat(3,1fr);gap:10px}#stats dd{font-size:19px}#end #res{grid-column:1;grid-row:auto;font-size:15px}#end #res td{height:24px;padding-top:1px;padding-bottom:1px}#podium .p1 b{height:92px}#podium .p2 b{height:66px}#podium .p3 b{height:46px}#row button{flex:1 1 calc(50% - 4px)!important;max-width:none!important;padding:0 6px;background:#33373b}#row #go{flex-basis:100%!important}#tips{left:50%;right:auto;transform:translateX(-50%)}#hint{top:33%;font-size:17px;width:max-content}}
+/* free drive: no places, laps or clock, and a map you can open */
+#fSvg .net .edge{stroke-width:calc(3px*var(--k))}#fSvg .net .way{stroke-width:calc(1.3px*var(--k));opacity:.35}#fSvg .net .hit{display:none}#fSvg .net.on .edge{stroke-width:calc(5.5px*var(--k))}#fSvg .net.on .way{stroke-width:calc(2.8px*var(--k));opacity:1;stroke-dasharray:none;animation:none}
+.free :is(#pos,#info,#best,#tower,#bFilm,#lights,#watch,#again){display:none}.free #map{pointer-events:auto;cursor:pointer;touch-action:manipulation}body:not(.free) #mapB{display:none}
+#atlas{position:fixed;inset:0;z-index:4;background:var(--ink);touch-action:none}#atlas[hidden]{display:none}#aSvg{position:absolute;inset:0;width:100%;height:100%;cursor:grab}#aSvg path{fill:none;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}#aSvg .e{stroke:#14171a;stroke-width:calc(6px*var(--k));opacity:.8}#aSvg .w{stroke:#f6f5f1;stroke-width:calc(3px*var(--k))}#aSvg .me{fill:var(--red);stroke:#fff;stroke-width:2.2}#aSvg .pin{fill:#fff;stroke:#14171a;stroke-width:1.6}
+#aSvg text{font-size:calc(16px*var(--k));font-weight:600;fill:#fff;stroke:#14171a;stroke-width:calc(4px*var(--k));paint-order:stroke;stroke-linejoin:round;pointer-events:none}
+#atlas header,#atlas footer{position:absolute;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none}#atlas header{top:12px}#atlas footer{bottom:14px;justify-content:flex-start;min-height:54px;padding-right:66px;flex-wrap:wrap}#atlas button{pointer-events:auto;font-weight:600}#atlas h2{margin:0;font-size:26px;line-height:1;text-shadow:0 1px 6px #000}#atlas p{margin:0;padding:10px 16px;border-radius:8px;background:var(--glass);font-size:16px}#aGo{background:var(--red);font-size:19px;min-height:54px;padding:0 24px}
+#aZoom{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:14px;display:grid;gap:8px}#aZoom button{width:52px;height:52px;padding:0;font-size:26px;display:grid;place-items:center}#aZoom svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 </style>
 <script type="importmap">{"imports": {"three": "./lib/three.module.min.js", "three/addons/": "./lib/addons/"}}</script>
 </head><body>
@@ -201,7 +208,7 @@ body.touch #dial{left:auto;right:12px;bottom:192px;width:104px;height:104px;tran
   <header><h1 id="ttl">Paused</h1><p id="sub"></p></header>
   <div id="end" hidden><div id="podium"></div><dl id="stats"></dl><table id="res"></table></div>
   <p id="laps" hidden></p>
-  <div id="row"><button id="go">Resume</button><button id="next">Next course</button><button id="rep">Watch the replay</button><button id="watch">Watch from here</button><button id="again">Restart race</button><button id="sets">Settings</button><button id="quit">Main menu</button></div>
+  <div id="row"><button id="go">Resume</button><button id="next">Next course</button><button id="rep">Watch the replay</button><button id="mapB">Map</button><button id="watch">Watch from here</button><button id="again">Restart race</button><button id="sets">Settings</button><button id="quit">Main menu</button></div>
 </div>
 <div id="hint" role="status" hidden></div>
 <div id="front">
