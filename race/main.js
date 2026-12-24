@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { makeTrack, reverse, pacing, LOW, HALF } from './track.js';
+import { makeTrack, reverse, pacing, HALF } from './track.js';
 import { Car, CAR, TOR, ROAD, wetGrip } from './physics.js';
 import { steerFor } from './driver.js';
 import { makePack, LEVELS } from './pack.js';
@@ -30,11 +30,12 @@ import { makeCrash } from './crash.js';
 import { makeReplay } from './replay.js';
 import { makeGhost, pack16 } from './ghost.js';
 import { makeMan, fitSeat } from './man.js';
+import { makeSnap, reopen } from './snap.js';
 const $ = i => document.getElementById(i), clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
 const touch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window; document.body.classList.toggle('touch', touch);
 
 // ---------------------------------------------------------------- options
-const FILES = { 'Moor crossing': 'cross.bin' }, fileFor = () => LAID[S.route] ? 'map:' + S.route : FILES[S.route] || 'land.bin'; // the first two courses share one stretch of road
+const fileFor = () => LAID[S.route]; // the first two courses share one stretch of road
 const ONEWAY = 'Moor crossing', oneWay = () => S.route === ONEWAY, laps = () => oneWay() ? 1 : +S.laps;
 const OPTS = { split: ['Split the screen', ['Side by side', 'Top and bottom']], laps: ['Laps', ['1', '2', '3']], look: ['Weather and light', [...Object.keys(LOOKS), 'Changing']], level: ['Rivals', ['Club', 'Pro', 'Elite']], gearbox: ['Gearbox', ['Auto', 'Manual']], aids: ['Driver aids', ['Full', 'Sport', 'Off']], line: ['Speed guide', ['On', 'Off']], ghost: ['Ghost of your best lap', ['On', 'Off']], damage: ['Damage', ['On', 'Off']], picture: ['Picture', ['Auto', 'Low', 'Medium', 'High']], sound: ['Sound', ['On', 'Off']] };
 const S = Object.assign({ paint: 'Silver', damage: 'On', picture: 'Auto', laps: '1', level: 'Pro', gearbox: 'Auto', line: 'On', ghost: 'On', sound: 'On', look: 'Film', cam: 0 }, store.get('set', {}));
@@ -54,8 +55,8 @@ let switching = 0; front.onCar = async k => { // another car chosen: show it as 
   const id = ++switching, was = worn?.k || kind0; S.car = k; front.wait(true); try { await shown0; const glb = await carGlb(k); if (id !== switching) return; show?.car(k, glb, RIDES[k]); show?.paint(colour()); if (document.body.dataset.ready) await wear(k); } catch (e) { console.error(e); if (id === switching) { front.wait(false); $('fSum').textContent = 'That car did not load. Try again.'; if (was !== k) { switching++; front.ride(was); } } return; } if (id === switching) front.wait(false); };
 let worn = null; // the outfit your car has on: its model, materials, dials and wheels. Declared here because the choice can come first
 S.route = await front.picked; front.progress('Loading the course', .4); await shown0; // nothing heavy starts until a course is chosen, so the title, the map and the car stay smooth
-const OPEN = oneWay(), HERE = fileFor(), RING = S.route === 'Grand loop', KEPT = LAID[S.route] && COURSES[S.route].best[0], land = await (LAID[S.route] ? loadLand('roads.bin').then(l => cut(l, LAID[S.route])) : loadLand(HERE)).catch(e => { front.fail(); throw e; });
-const ways = [makeTrack(land)]; if (HERE === 'land.bin') ways.push(reverse(ways[0], LOW)); const trk = { ...ways[0] }, car = new Car((x, z, o) => trk.ground(x, z, o), RIDES[S.car].c), audio = makeAudio();
+const OPEN = oneWay(), HERE = fileFor(), RING = S.route === 'Grand loop', KEPT = HERE.course.plain && COURSES[S.route].best[0], land = await loadLand('roads.bin').then(l => cut(l, HERE)).catch(e => { front.fail(); throw e; });
+const ways = [makeTrack(land)]; if (HERE.course.low) ways.push(reverse(ways[0], HERE.course.low)); const trk = { ...ways[0] }, car = new Car((x, z, o) => trk.ground(x, z, o), RIDES[S.car].c), audio = makeAudio();
 const pack = makePack(trk, car), film = makeFilm(trk, trk.H, (x, z, r) => world.treeNear(x, z, r));
 const R = new T.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
 R.toneMapping = T.NoToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
@@ -96,7 +97,7 @@ async function load() {
   await step('Warming up', .97); R.compile(scene, cam); lens.warm();
   if (worn.k !== S.car) await wear(S.car); // changed your mind while the course was loading
   document.body.dataset.ready = 1; front.onRace = () => leave(() => { S.players = '1'; begin(); }); front.onTwo = () => leave(() => { S.players = '2'; begin(); }); front.onMap = pickCourse; about(); front.onWatch = () => leave(() => { watch(); caption([0, 'Peak Drift', '']); });
-  if (next?.get('go') === 'race') front.onRace(); else if (next?.get('go') === 'watch') front.onWatch(); else front.ready();
+  if (next?.get('go') === 'race') front.onRace(); else if (next?.get('go') === 'watch') front.onWatch(); else if (next?.get('go') === 'shot') leave(() => reopen(near, next)); else front.ready();
 }
 const begin = () => { if (race.phase !== 'ready' || !!duo.on !== (S.players === '2')) toGrid(); start(); };
 function leave(go) { if (worn.k !== S.car) return; front.close(); applyOpts(); show?.close(); show = null; go(); } // from the car on show into the game
@@ -288,7 +289,7 @@ $('c').addEventListener('pointermove', e => { const p = orb.pts.get(e.pointerId)
 for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) $('c').addEventListener(n, e => { orb.pts.delete(e.pointerId); });
 $('c').addEventListener('wheel', e => { if (S.cam === 4) orb.r = clamp(orb.r * Math.exp(e.deltaY * .001), 2.5, 10); }, { passive: true });
 function camera(dt, t) {
-  view(dt, t); if (!glide || G.free) return; glide.t -= dt; if (glide.t <= 0) { glide = null; return; } const k = clamp(glide.t / 1.7, 0, 1), w = k * k * (3 - 2 * k); cam.position.lerp(glide.p, w); cam.quaternion.slerp(glide.q, w); cam.fov = lerp(cam.fov, glide.f, w); cam.updateProjectionMatrix();
+  view(dt, t); if (G.hold) { cam.position.set(...G.hold.p); cam.quaternion.copy(G.hold.q); cam.fov = G.hold.fov; cam.updateProjectionMatrix(); return; } if (!glide || G.free) return; glide.t -= dt; if (glide.t <= 0) { glide = null; return; } const k = clamp(glide.t / 1.7, 0, 1), w = k * k * (3 - 2 * k); cam.position.lerp(glide.p, w); cam.quaternion.slerp(glide.q, w); cam.fov = lerp(cam.fov, glide.f, w); cam.updateProjectionMatrix();
 }
 function view(dt, t) {
   if (G.free) { cam.position.set(...G.free[0]); cam.up.set(0, 1, 0); cam.lookAt(...G.free[1]); cam.fov = G.free[2]; cam.updateProjectionMatrix(); return; }
@@ -381,7 +382,7 @@ function start() { const fresh = race.phase === 'ready'; if (fresh && elsewhere(
 function calm() { tch.ped.clear(); inp.gasT = inp.brakeT = inp.sx = 0; tch.steer = null; }
 const setting = on => { for (const f of $('opts').children) if (/^(Laps|Rivals)$/.test(f.firstChild.textContent)) f.hidden = !on || oneWay() && f.firstChild.textContent === 'Laps'; };
 const row = (...L) => { for (const b of $('row').children) b.hidden = !L.includes(b.id); };
-function pause() { if (state !== 'drive') return; state = 'pause'; duo.clear(); $('duo').hidden = true; $('hud').hidden = true; $('menu').hidden = false; $('end').hidden = $('laps').hidden = true; $('pads').hidden = true; $('ttl').textContent = 'Paused'; $('sub').textContent = duo.on && !lap.demo ? `Player 1 is ${nth(pack.me.pos)}, player 2 ${nth(duo.e.pos)}` : (OPEN ? lapText(pack.me) : 'Lap ' + Math.min(pack.laps, lap.n + 1) + ' of ' + pack.laps) + ', ' + nth(pack.me.pos) + ' of 8'; $('sub').hidden = false; $('go').textContent = lap.demo ? 'Keep watching' : 'Resume'; $('watch').textContent = lap.demo ? 'Take the wheel' : 'Watch from here'; row('go', 'watch', 'again', 'sets', 'quit'); $('take').hidden = $('setup').hidden = true; setting(false); audio.pause(true); calm(); $('perf').textContent = report(); }
+function pause() { if (state !== 'drive') return; state = 'pause'; duo.clear(); $('duo').hidden = true; $('hud').hidden = true; $('menu').hidden = false; $('end').hidden = $('laps').hidden = true; $('pads').hidden = true; $('ttl').textContent = 'Paused'; $('sub').textContent = duo.on && !lap.demo ? `Player 1 is ${nth(pack.me.pos)}, player 2 ${nth(duo.e.pos)}` : (OPEN ? lapText(pack.me) : 'Lap ' + Math.min(pack.laps, lap.n + 1) + ' of ' + pack.laps) + ', ' + nth(pack.me.pos) + ' of 8'; $('sub').hidden = false; $('go').textContent = lap.demo ? 'Keep watching' : 'Resume'; $('watch').textContent = lap.demo ? 'Take the wheel' : 'Watch from here'; row('go', 'watch', 'again', 'shot', 'sets', 'quit'); $('take').hidden = $('setup').hidden = true; setting(false); audio.pause(true); calm(); $('perf').textContent = report(); }
 function setup() { state = 'menu'; $('hud').hidden = $('menu').hidden = true; setting(true); front.ready(); front.home(); applyOpts(); filmUi(); }
 function podium() { const O = pack.order, one = i => { const e = O[i], d = document.createElement('div'), n = document.createElement('span'), c = document.createElement('i'), b = document.createElement('b'); d.className = 'p' + (i + 1) + (e === pack.me && !lap.demo || e === duo.e ? ' me' : ''); c.style.background = tint(e); n.append(c, e.name); b.textContent = i + 1; d.append(n, b); return d; }; $('podium').replaceChildren(one(1), one(0), one(2)); }
 function stats() { // your time, your best lap, and how you did against your ghost
@@ -496,8 +497,9 @@ function pace(raw, js) {
 }
 const report = () => { const [w, h] = lens.size(); return runs.ms ? `Last measured: ${Math.round(1000 / runs.ms)} frames a second, drawing ${w} × ${h}` + (meter.gpu ? `, graphics card ${meter.gpu.toFixed(1)} ms, game ${runs.js.toFixed(1)} ms.` : `, game ${runs.js.toFixed(1)} ms.`) : ''; };
 function frame(t) {
-  requestAnimationFrame(frame); if (G.stop || !world || !document.body.dataset.ready) return; if (front.on) { last = 0; return; } const raw = last ? (t - last) / 1000 : 1 / 60; last = t; fps.n++; if (t - fps.t > 500) { const v = Math.round(fps.n * 1000 / (t - fps.t)); if (v !== fps.v && fps.t) $('fps').textContent = (fps.v = v) + ' fps'; fps.t = t; fps.n = 0; } if (state === 'pause') { if (redraw) { redraw = false; draw(0); } return; } const dt = Math.min(raw, 1 / 20); if (slow > 0) slow -= dt; const sd = slow > 0 ? dt * .35 : dt; const t0 = performance.now(); tick(sd); meter.open(); draw(sd); meter.close(); pace(raw, performance.now() - t0);
+  requestAnimationFrame(frame); if (G.stop || !world || !document.body.dataset.ready) return; if (front.on) { last = 0; return; } const raw = last ? (t - last) / 1000 : 1 / 60; last = t; fps.n++; if (t - fps.t > 500) { const v = Math.round(fps.n * 1000 / (t - fps.t)); if (v !== fps.v && fps.t) $('fps').textContent = (fps.v = v) + ' fps'; fps.t = t; fps.n = 0; } if (state === 'pause') { if (redraw) { redraw = false; draw(0); shot.grab(); } return; } if (G.hold) { draw(0); shot.grab(); last = 0; return; } const dt = Math.min(raw, 1 / 20); if (slow > 0) slow -= dt; const sd = slow > 0 ? dt * .35 : dt; const t0 = performance.now(); tick(sd); meter.open(); draw(sd); meter.close(); shot.grab(); pace(raw, performance.now() - t0);
 }
 menus.two = () => !!duo?.on; menus.driving = () => state === 'drive' && !front.at; menus.onKind = helpText;
 const G = window.__g = { wear, worn: () => worn, blur: () => blur, menus, duo: () => duo, look, meter, runs, pacer: pace, setLook, report, car, trk, S, cam, R, scene, tick, draw, start, toGrid, inp, lap, applyOpts, stop: false, auto: false, state: () => state, say, nextCam, pack, race, rivals: () => rivals, lights, ending, pause, world: () => world, orb, audio, damage: () => damage, man: () => man, sky: () => sky, moments: () => moments, fire: () => fire, drama: () => drama, recover, rescue, crash: () => crash, replay: () => replay, ghost: () => ghost, startReplay, endReplay, front, show: () => show, jump, film, lens, watch, takeOver, snap: () => { snap = true; } };
-duo = makeDuo({ crash: () => crash, pack, trk, race, S, touch, tint, fmt, nth, say1: say, takeOver, rescue1: () => rescue(), inp, tch }); buildMenu(); setLook(); load().then(() => requestAnimationFrame(frame)).catch(e => { console.error(e); front.fail(); });
+let shot; const near = { car, trk, cam, S, R, pack, race, look, lens, film, lap, sky2, front, toGrid, start, lights, filmUi, pause, fit, get state() { return state; }, get now() { return now; }, set now(v) { now = v; }, get fps() { return fps.v; }, get sky() { return sky; }, get moments() { return moments; }, get duo() { return duo; }, redraw: () => { redraw = true; }, hold: h => { G.hold = h; snap = true; }, turn: p => { G.turn = p; } }; // what the screenshot button needs to see
+duo = makeDuo({ crash: () => crash, pack, trk, race, S, touch, tint, fmt, nth, say1: say, takeOver, rescue1: () => rescue(), inp, tch }); G.shot = shot = makeSnap(near); buildMenu(); setLook(); load().then(() => requestAnimationFrame(frame)).catch(e => { console.error(e); front.fail(); });

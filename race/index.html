@@ -92,6 +92,10 @@ body.touch #dial{left:auto;right:12px;bottom:192px;width:104px;height:104px;tran
 @container (max-height:330px){.touch .gauge{bottom:auto;top:10px;right:60px;width:74px;height:74px}}
 #rp{position:fixed;left:max(12px,2vw);right:max(12px,2vw);bottom:max(10px,calc(var(--bar) + 10px));display:flex;gap:8px;align-items:center;flex-wrap:wrap}#rp[hidden]{display:none}#rp button{min-height:46px;padding:0 15px;font-weight:600;font-size:16px}#rpS{flex:1 1 180px;min-width:120px;height:46px;margin:0;accent-color:var(--red)}#rpT{font-variant-numeric:tabular-nums;font-size:15px;min-width:8.5em;text-align:center;text-shadow:0 1px 4px #000c}#rpX{background:var(--red)}
 @media(orientation:portrait){#rpS{order:-2;flex-basis:55%}#rpT{order:-1}#rp button{flex:1;padding:0 6px;font-size:15px}}
+/* with two players there is no room for the button, but the pause menu has one */
+.duo #bShot{display:none}#snap{position:fixed;left:50%;top:max(64px,calc(env(safe-area-inset-top) + 64px));transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;background:#14171ae6;font-weight:600;pointer-events:none}#snap p{margin:0 6px;white-space:nowrap}#snap img{height:54px;border-radius:6px;display:block}#snap button{pointer-events:auto;background:var(--white);color:var(--ink)}
+#snap.big{inset:0;transform:none;flex-direction:column;justify-content:center;border-radius:0;background:#14171afa;pointer-events:auto}#snap.big p{white-space:normal;text-align:center}#snap.big img{height:auto;max-width:100%;max-height:calc(100% - 150px);touch-action:auto;-webkit-touch-callout:default}
+@media(orientation:portrait){#snap{top:max(156px,calc(env(safe-area-inset-top) + 156px))}#snap.big{top:0}}
 @media(prefers-reduced-motion:reduce){#msg{transition:none}}
 .logo{display:block;overflow:visible}
 .ridge .sh{fill:#14171a}.ridge .wh{fill:#fff}.ridge .rd{fill:#fff}.ridge .rock{fill:#e0202b}.ridge .dark{fill:#a50f1c}.ridge .snow{fill:#fff}.ridge .way{fill:#fff;animation:lclimb 1.1s .8s ease-out both}@keyframes lclimb{from{clip-path:inset(100% 0 0 0)}to{clip-path:inset(0)}}
@@ -173,13 +177,14 @@ body.touch #dial{left:auto;right:12px;bottom:192px;width:104px;height:104px;tran
   <div id="msg" role="status"></div>
   <div id="tools">
     <button id="bFilm" aria-label="Watch the race"><svg viewBox="0 0 24 24"><path d="M3 6h12v12H3zM15 10l6-3v10l-6-3"/></svg></button>
+    <button id="bShot" aria-label="Save a screenshot"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5"/><circle cx="15.5" cy="9" r="1.2"/></svg></button>
     <button id="bCam" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
     <button id="bReset" aria-label="Put the car back on the road"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/></svg></button>
     <button id="bPause" aria-label="Pause and settings"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
   </div>
 </div>
 <div id="film" aria-hidden="true"><i></i><i></i></div><div id="cap" role="status"><b></b><span></span></div><div id="choice"><button id="setup" hidden>Main menu</button><button id="take" hidden>Take the wheel</button></div>
-<div id="rp" hidden><button id="rpP">Pause</button><input id="rpS" type="range" min="0" max="1" step="0.1" value="0" aria-label="Where you are in the replay"><span id="rpT"></span><button id="rpC">Next camera</button><button id="rpM">Slow motion</button><button id="rpX">Done</button></div>
+<div id="rp" hidden><button id="rpP">Pause</button><input id="rpS" type="range" min="0" max="1" step="0.1" value="0" aria-label="Where you are in the replay"><span id="rpT"></span><button id="rpC">Next camera</button><button id="rpM">Slow motion</button><button id="rpShot">Screenshot</button><button id="rpX">Done</button></div>
 <div id="pads" hidden>
   <div id="steer"><div id="track"><span class="arw l"></span><span class="arw r"></span><div id="knob"></div></div></div>
   <button id="hand" aria-label="Handbrake">Hand<br>brake</button>
@@ -190,7 +195,7 @@ body.touch #dial{left:auto;right:12px;bottom:192px;width:104px;height:104px;tran
   <header><h1 id="ttl">Paused</h1><p id="sub"></p></header>
   <div id="end" hidden><div id="podium"></div><dl id="stats"></dl><table id="res"></table></div>
   <p id="laps" hidden></p>
-  <div id="row"><button id="go">Resume</button><button id="next">Next course</button><button id="rep">Watch the replay</button><button id="watch">Watch from here</button><button id="again">Restart race</button><button id="sets">Settings</button><button id="quit">Main menu</button></div>
+  <div id="row"><button id="go">Resume</button><button id="next">Next course</button><button id="rep">Watch the replay</button><button id="watch">Watch from here</button><button id="again">Restart race</button><button id="shot">Screenshot</button><button id="sets">Settings</button><button id="quit">Main menu</button></div>
 </div>
 
 <div id="front">

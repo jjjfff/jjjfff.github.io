@@ -10,7 +10,7 @@ export const CARS = { Sport: 'Sports car', Tor: 'Varkane Tor' }; // the cars you
 export const next = (() => { try { const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('route')) return null; history.replaceState(null, '', location.pathname + location.search); return q; } catch { return null; } })(); // set when the game has just reloaded itself to change course
 const saved = store.get('set', {}), fmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 
-export const front = { on: true, at: '', route: COURSES[next?.get('route')] ? next.get('route') : COURSES[saved.route] ? saved.route : 'Hill climb', paint: PAINTS[saved.paint] ? saved.paint : 'Silver', car: CARS[saved.car] ? saved.car : 'Sport', onPaint() { }, onCar() { }, onScreen() { }, onRace() { }, onTwo() { }, onWatch() { }, onCourse: null, onMap() { } }; sound.on = saved.sound !== 'Off';
+export const front = { on: true, at: '', route: COURSES[next?.get('route')] ? next.get('route') : COURSES[saved.route] ? saved.route : 'Hill climb', paint: PAINTS[next?.get('paint')] ? next.get('paint') : PAINTS[saved.paint] ? saved.paint : 'Silver', car: CARS[next?.get('ride')] ? next.get('ride') : CARS[saved.car] ? saved.car : 'Sport', onPaint() { }, onCar() { }, onScreen() { }, onRace() { }, onTwo() { }, onWatch() { }, onCourse: null, onMap() { } }; sound.on = saved.sound !== 'Off';
 let picked; front.picked = new Promise(r => { picked = r; }); // settles once there is a course to build
 
 function show(at) {

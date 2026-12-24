@@ -1,19 +1,14 @@
 // The loop: a closed road over the moor, down through the valley to the village and back up past the tor.
 // Centre line, camber, verges, walls and the racing line. Every index wraps round, so i and i + n are the same place.
 // World axes: x east, y up, z south. "lat" is metres to the right of the centre line, so the left lane is negative.
-export const LOW = 3620;    // the clockwise race starts and finishes here, at the bottom of the hill in the village
 export const HALF = 3.7;     // half width of the tarmac: about a metre more than the real road, so two cars can race side by side
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-// straw bales where a bend tightens: [from, to, side, metres from the tarmac], side -1 is the left
-export const BALES = [[8175, 8300, 1, 2.6], [8140, 8214, -1, 1.7], [3990, 4062, 1, 1.4], [5462, 5512, 1, 1.4]];
-// stretches that always get a steel barrier, whatever stands behind: [from, to, side]
-const STEEL = [[2416, 2526, -1]];
 const EDGE = HALF + .12, RISE = 12, OPEN = 24; // the verge meets the surveyed hillside RISE metres out; open moor can be driven to OPEN
 
-// what each course has besides its road. The first loop's is here, the other courses carry theirs in their data
-const LOOP = { open: false, fork: true, low: LOW, arch: 'PEAK DRIFT', paint: [-6500, 200, 1.15, 3584, 3072, 1792, 1536], bunting: [3672, 3925], bales: BALES, steel: STEEL };
+// bales: [from, to, side, metres from the tarmac], side -1 is the left. steel: stretches that always get a steel barrier, whatever stands behind, [from, to, side]
+const PLAIN = { open: false, bales: [], steel: [], fork: 0, low: 0 };
 export function makeTrack({ D, near }) {
-  const C = { ...LOOP, ...(D.course && { bales: [], steel: [], fork: false, low: 0 }), ...D.course }, open1 = C.open; // on an open road an index stops at either end instead of wrapping round
+  const C = { ...PLAIN, ...D.course }, open1 = C.open; // on an open road an index stops at either end instead of wrapping round
   const n = D.n, ds = D.ds, ix = open1 ? i => i < 0 ? 0 : i > n - 1 ? n - 1 : i : i => (i %= n) < 0 ? i + n : i, X = Float64Array.from(D.x), Z = Float64Array.from(D.z), Y = Float64Array.from(D.y);
   const blur = (A, r, it) => { for (; it--;) { let s = 0; const B = new Float64Array(n); for (let k = -r; k <= r; k++) s += A[ix(k)]; for (let i = 0; i < n; i++) { B[i] = s / (2 * r + 1); s += A[ix(i + r + 1)] - A[ix(i - r)]; } A = B; } return A; };
   const w1 = Math.round(n * .21 / 6.28319 / 4) * 4 * 6.28319 / n;
@@ -44,7 +39,7 @@ export function makeTrack({ D, near }) {
   for (let i = 0; i < n; i++) for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) { const cx = (Math.floor(X[i] / CELL) + a + .5) * CELL, cz = (Math.floor(Z[i] / CELL) + b + .5) * CELL, d = (cx - X[i]) ** 2 + (cz - Z[i]) ** 2, k = key(cx, cz), o = nm.get(k); if (!o || d < o[0]) nm.set(k, [d, i]); }
   T.near = (x, z) => { const o = nm.get(key(x, z)); return o ? o[1] : -1; };
   // inside the hairpin the two legs lie close together, so the ground between them is a smooth saddle from one to the other
-  const HP = [], RI = new Float64Array(n).fill(RISE); if (C.fork) for (let i = Math.round(8085 / ds); i < n + 60; i++) { HP.push(ix(i)); RI[ix(i)] = 4.5; } const HX = -3275, HZ = 1055;
+  const HP = [], RI = new Float64Array(n).fill(RISE); if (C.fork) for (let i = Math.round(C.fork / ds); i < n + 60; i++) { HP.push(ix(i)); RI[ix(i)] = 4.5; } const HX = -3275, HZ = 1055;
   const land = (x, z) => { const h = near.at(x, z); if (!C.fork) return h; const dx = x - HX, dz = z - HZ; if (dx * dx + dz * dz > 14400) return h; let s = 0, w = 0, m = 1e9; for (let q = 0; q < HP.length; q += 2) { const i = HP[q], d = (x - X[i]) ** 2 + (z - Z[i]) ** 2 + 1, k = 1 / (d * d); s += Y[i] * k; w += k; if (d < m) m = d; } const k = smooth(26, 8, Math.sqrt(m)); return h * (1 - k) + (s / w - .12) * k; };
   const l2 = (A, i, t) => A[i] + (A[i + 1 === n ? 0 : i + 1] - A[i]) * t;
   const hAt = (i, t, lat, x, z) => { // height of road, verge and hillside
