@@ -1,0 +1,24 @@
+// The ghost: your best lap on this road, driven again by a see-through car that nothing can touch.
+import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CAR } from './physics.js';
+import { LKU, share } from './look.js';
+const STEP = .1, clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+// A lap is kept as six small numbers ten times a second: the move since the last one in centimetres, and which way the car faces. About 40 KB for five minutes.
+export function pack16(get, t0, t1) { const n = Math.floor((t1 - t0) / STEP) + 1, A = new Int16Array(n * 6 + 6); let b = null; const o = { p: [0, 0, 0], q: [0, 0, 0, 1] }; let base; for (let i = 0; i < n; i++) { get(t0 + i * STEP, o); const p = o.p.map(x => Math.round(x * 100)); if (!b) { base = p.slice(); b = p.slice(); } const s = o.q[3] < 0 ? -1 : 1, j = 6 + i * 6; for (let k = 0; k < 3; k++) { const d = clamp(p[k] - b[k], -32000, 32000); A[j + k] = d; b[k] += d; A[j + 3 + k] = o.q[k] * s * 32767; } }
+  new Int32Array(A.buffer, 0, 3).set(base); const u = new Uint8Array(A.buffer); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }
+export function unpack16(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < u.length; i++) u[i] = b.charCodeAt(i); const A = new Int16Array(u.buffer), n = A.length / 6 - 1, P = new Float32Array(n * 3), Q = new Float32Array(n * 4), c = [...new Int32Array(u.buffer, 0, 3)]; for (let i = 0; i < n; i++) { const j = 6 + i * 6; for (let k = 0; k < 3; k++) { c[k] += A[j + k]; P[i * 3 + k] = c[k] / 100; Q[i * 4 + k] = A[j + 3 + k] / 32767; } Q[i * 4 + 3] = Math.sqrt(Math.max(0, 1 - Q[i * 4] ** 2 - Q[i * 4 + 1] ** 2 - Q[i * 4 + 2] ** 2)); } return { n, P, Q }; }
+
+export function makeGhost({ scene, shape }) {
+  const L = shape(1).map(([g, m]) => { const p = g.attributes.position, N = g.attributes.normal, o = new T.BufferGeometry(), a = new Float32Array(p.count * 3), b = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { a[i * 3] = p.getX(i); a[i * 3 + 1] = p.getY(i); a[i * 3 + 2] = p.getZ(i); b[i * 3] = N.getX(i); b[i * 3 + 1] = N.getY(i); b[i * 3 + 2] = N.getZ(i); } o.setAttribute('position', new T.BufferAttribute(a, 3)); o.setAttribute('normal', new T.BufferAttribute(b, 3)); o.setIndex(new T.BufferAttribute(Uint32Array.from(g.index.array), 1)); return o.applyMatrix4(m); });
+  const geo = mergeGeometries(L); geo.applyMatrix4(new T.Matrix4().makeRotationY(-Math.PI / 2).setPosition(0, -CAR.cg, -CAR.L * (1 - CAR.front)));
+  const rig = new T.Group(), k = { value: 0 }; rig.add(new T.Mesh(geo, new T.MeshBasicMaterial({ colorWrite: false })));
+  rig.add(new T.Mesh(geo, new T.ShaderMaterial({ transparent: true, depthWrite: false, depthFunc: T.LessEqualDepth, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor, uniforms: share({ k }), vertexShader: 'varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-p.xyz;gl_Position=projectionMatrix*p;}',
+    fragmentShader: `${LKU}varying vec3 n,v;uniform float k;void main(){float f=1.-abs(dot(normalize(n),normalize(v))),a=(.16+.70*f*f)*k*smoothstep(3.,8.,length(v));gl_FragColor=vec4(vec3(.42,.86,1.25)*mix(.22,.9,uLK[3].w)*(.5+1.1*f*f)*a,a*.75);}` })));
+  rig.children[0].renderOrder = 2; rig.children[1].renderOrder = 3; rig.visible = false; for (const o of rig.children) o.frustumCulled = false; scene.add(rig);
+  const G = { rig, d: null, key: '', on: false, p: [0, 0, 0] }, q0 = new T.Quaternion(), q1 = new T.Quaternion(), H = (a, b, c, d, t) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  G.load = (key, rec) => { if (G.key === key && G.src === rec) return; G.key = key; G.src = rec; try { G.d = rec ? unpack16(rec.d) : null; } catch { G.d = null; } };
+  G.at = t => { const D = G.d; if (!D || t < 0) return null; const f = t / STEP, i = Math.floor(f), u = f - i, c = j => clamp(j, 0, D.n - 1); if (i >= D.n - 1) return null; const P = D.P; for (let k = 0; k < 3; k++) { const a = P[c(i - 1) * 3 + k], b = P[i * 3 + k], d = P[(i + 1) * 3 + k], e = P[c(i + 2) * 3 + k]; G.p[k] = H(a, b, d, e, u); } if (Math.hypot(P[i * 3] - P[i * 3 + 3], P[i * 3 + 2] - P[i * 3 + 5]) > 12) for (let k = 0; k < 3; k++) G.p[k] = P[i * 3 + k]; q0.fromArray(D.Q, i * 4); q1.fromArray(D.Q, i * 4 + 4); q0.slerp(q1, u); return G.p; };
+  G.show = (t, on, dt) => { const p = on ? G.at(t) : null; G.on = !!p; k.value += ((p ? 1 : 0) - k.value) * Math.min(1, dt * 5); if (p) { rig.position.set(...p); rig.quaternion.copy(q0); } rig.visible = k.value > .02 && G.d !== null; };
+  G.warm = () => { rig.visible = true; }; return G;
+}

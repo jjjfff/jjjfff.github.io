@@ -85,15 +85,20 @@ export function makeTrack({ D, near }) {
   lk = blur(lk, 2, 2); const kk = blur(lk.map(Math.abs), 2, 2), V = kk.map(k => Math.min(66, Math.sqrt(9.2 / Math.max(1e-4, k))));
   for (let i = 0; i < n; i++) { const c = (G[ix(i + 6)] - G[ix(i - 6)]) / (12 * ds); if (c < -.0005) V[i] = Math.min(V[i], Math.sqrt(6.6 / -c)); } // keep the wheels on the ground over crests
   if (open1) for (let i = Math.round(n - 50 / ds); i < n; i++) V[i] = 0; // an open road ends, so cars pull up before it does
-  T.V0 = V.slice(); for (let r = 0; r < 3; r++) for (let i = n - 1; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[ix(i + 1)] ** 2 + 2 * (8 + 9.81 * G[i]) * ds));
+  T.V0 = V; T.lineV = pacing(T, 1);
   T.L = n * ds; T.wrap = open1 ? d => d : d => { d %= T.L; return d > T.L / 2 ? d - T.L : d < -T.L / 2 ? d + T.L : d; }; T.LX = LX; T.LZ = LZ;
-  T.line = line; T.lineK = lk; T.lineV = V; return T;
+  T.line = line; T.lineK = lk; return T;
+}
+// The speed to aim for all along the line: as fast as each corner allows, braking in good time for the next. grip is 1 on a dry road and less on a wet one.
+export function pacing(T, grip) {
+  const { n, ds, ix, G } = T, q = Math.sqrt(grip), V = T.V0.map(v => v > 65.9 ? v : v * q);
+  for (let r = 0; r < 3; r++) for (let i = n - 1; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[ix(i + 1)] ** 2 + 2 * Math.max(1.5, 8 * grip + 9.81 * G[i]) * ds)); return V;
 }
 // The same road driven the other way. Every index, side and slope is turned round, and it shares all its geometry with the first.
 export function reverse(F, start) {
   const { n, ds, ix, L } = F, r = i => ix(-i), turn = (A, k = 1) => { const B = new A.constructor(n); for (let i = 0; i < n; i++) B[i] = A[r(i)] * k; return B; };
   const T = { ...F, s0: L - start, s1: L - start + L, X: turn(F.X), Y: turn(F.Y), Z: turn(F.Z), TX: turn(F.TX, -1), TZ: turn(F.TZ, -1), G: turn(F.G, -1), K: turn(F.K, -1), B: turn(F.B, -1), WL: turn(F.WR), WR: turn(F.WL), tl: turn(F.tr), tr: turn(F.tl), room: [turn(F.room[1]), turn(F.room[0])], LX: turn(F.LX), LZ: turn(F.LZ), line: turn(F.line, -1), lineK: turn(F.lineK, -1) };
-  const V = turn(F.V0); for (let q = 0; q < 3; q++) for (let i = n - 1; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[ix(i + 1)] ** 2 + 2 * (8 + 9.81 * T.G[i]) * ds)); T.lineV = V;
+  T.V0 = turn(F.V0); T.lineV = pacing(T, 1);
   const flip = o => { const p = (n - o.i - o.t) % n, w = o.wl; o.i = Math.floor(p) % n; o.t = p - Math.floor(p); o.lat = -o.lat; o.tx = -o.tx; o.tz = -o.tz; o.wl = o.wr; o.wr = w; o.s = p * ds; return o; };
   T.where = (x, z, i) => flip(F.where(x, z, r(i | 0))); T.ground = (x, z, o) => { o.i = r(o.i | 0); return flip(F.ground(x, z, o)); };
   T.near = (x, z) => { const i = F.near(x, z); return i < 0 ? i : r(i); }; T.nearest = (x, z) => r(F.nearest(x, z)); T.locate = (x, z, i) => { const [a, t] = F.locate(x, z, r(i)); return [r(a + 1), 1 - t]; };

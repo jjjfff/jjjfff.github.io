@@ -6,7 +6,7 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b
 const KEYS = [{ l: ['KeyA'], r: ['KeyD'], up: ['KeyW'], dn: ['KeyS'], hand: ['Space'] }, { l: ['ArrowLeft'], r: ['ArrowRight'], up: ['ArrowUp'], dn: ['ArrowDown'], hand: ['ControlRight', 'ShiftRight'] }];
 const SPAN = 62, IDLE = 6, BLEND = 2.2;
 
-export function makeDuo({ pack, trk, race, S, touch, tint, fmt, nth, say1, takeOver, rescue1, inp, tch }) {
+export function makeDuo({ crash, pack, trk, race, S, touch, tint, fmt, nth, say1, takeOver, rescue1, inp, tch }) {
   const D = { on: false, live: false, cams: [0, 1].map(() => new T.PerspectiveCamera(55, 1, .2, 30000)), e: null, layout: 'side' }, el = document.createElement('div'); el.id = 'duo'; el.hidden = true;
   const mk = (tag, cls, up, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; up.append(e); return e; };
   // everything one player owns. The first player's controls feed the same record as in a one player race
@@ -31,7 +31,7 @@ export function makeDuo({ pack, trk, race, S, touch, tint, fmt, nth, say1, takeO
   for (const c of pack.cars) c.name0 = c.name;
   D.grid = () => { for (const p of P) { p.snap = true; p.laps = []; p.lap0 = 0; p.lapN = 0; p.over = false; p.pos = 0; p.msgT = 0; p.msg.classList.remove('on'); } Object.assign(p2, { self: true, idle: 0, hand: 0, rev: 0 }); Object.assign(p2.i, { x: 0, gas: 0, brake: 0, hand: 0 }); };
   D.say = (n, t, d = 2) => { const p = P[n]; p.msg.textContent = t; p.msg.classList.add('on'); p.msgT = d; };
-  D.rescue = () => { const e = D.e; if (!e || e.done || race.phase !== 'go') return; pack.put(e, e.car.cg.i, clamp(e.car.cg.lat, -2, 2), 6); p2.snap = true; };
+  D.rescue = () => { const e = D.e; if (e?.boom) { if (e.boom < 3) crash().back(e); return; } if (!e || e.done || race.phase !== 'go') return; pack.put(e, e.car.cg.i, clamp(e.car.cg.lat, -2, 2), 6); p2.snap = true; };
   D.key = k => { if (k === 'Enter' || k === 'Backspace') D.rescue(); if (k === 'Period') D.e.car.shift(1); if (k === 'Comma') D.e.car.shift(-1); };
   D.held = (K, n, k) => KEYS[n][k].some(c => K[c]);
   D.clear = () => { p2.t.ped.clear(); p2.t.steer = null; p2.i.sx = p2.i.gasT = p2.i.brakeT = 0; };
@@ -44,7 +44,7 @@ export function makeDuo({ pack, trk, race, S, touch, tint, fmt, nth, say1, takeO
     if (D.live && !e.done) { if (used) { if (p2.self) { p2.self = false; if (race.phase === 'go' && c.speed > 3) { p2.hand = BLEND; D.say(1, 'You have the wheel', 1.6); } } p2.idle = 0; } else if (race.phase === 'go' && !p2.self && (p2.idle += dt) > IDLE) { p2.self = true; p2.hand = 0; const g = c.cg; if (Math.abs(g.lat) > HALF + .5 || -c.m[2] * g.tx - c.m[8] * g.tz < .5) D.rescue(); D.say(1, 'Driving itself. Touch a control to take over', 3); } }
     if (p2.hand > 0) p2.hand -= dt * (used ? 3.5 : 1); i.gas += clamp(gas - i.gas, -9 * dt, 5.5 * dt); i.brake += clamp(brk - i.brake, -10 * dt, 6 * dt); i.hand = hand; };
   // called by the pack in place of a rival's own thinking. True while the car looks after itself
-  pack.human = (e, dt, hold) => { const c = e.car, i = p2.i, q = c.in, a = S.aids, self = !D.live || p2.self || !!e.done;
+  pack.human = (e, dt, hold) => { const c = e.car, i = p2.i, q = c.in, a = S.aids, self = !D.live || p2.self || !!e.done; if (e.boom) { q.throttle = q.steer = 0; q.brake = .4; q.hand = 1; return false; }
     if (hold) { q.steer = self ? 0 : steerFor(c, i.x, 0); q.brake = q.hand = 1; q.throttle = self ? .3 : i.gas; return self; }
     c.as.auto = self || S.gearbox === 'Auto'; c.as.abs = c.as.tc = self || a !== 'Off'; c.as.esc = self || a === 'Full'; let gas = i.gas, brk = i.brake; const R = c.gear < 0;
     if (c.as.auto && !self) { if (!R && brk > .5 && gas < .05 && c.vf < .4) { if ((p2.rev += dt) > .35) { c.shift(-1); p2.rev = 0; } } else if (R && gas > .3 && c.vf > -1.5) c.shift(1); else p2.rev = 0; if (R) [gas, brk] = [brk * .6, gas]; }
@@ -66,7 +66,7 @@ export function makeDuo({ pack, trk, race, S, touch, tint, fmt, nth, say1, takeO
   // the half of the picture each player gets, in real pixels, measured from the bottom left. The first player has the left or the lower half
   D.pane = (n, W, H) => { const s = D.layout === 'side', w = s ? W >> 1 : W, h = s ? H : H >> 1; return { id: n + 1, w, h, x: s && n ? W - w : 0, y: s ? 0 : D.layout === 'stack' ? (n ? 0 : H - h) : n ? H - h : 0, flip: D.layout === 'face' && n === 1 }; };
   const fw = new T.Vector3();
-  D.look = (n, dt, t, low, back) => { const p = P[n], cam = D.cams[n], c = n ? D.e.car : pack.me.car, cs = p.cs, m = c.m, sp = c.speed, asp = cam.aspect, tall = clamp((1.25 - asp) / .7, 0, 1), snap = p.snap; if (D.e.jump && n) { D.e.jump = 0; p.snap = true; } fw.set(-m[2], -m[5], -m[8]);
+  D.look = (n, dt, t, low, back) => { const p = P[n], cam = D.cams[n], c = n ? D.e.car : pack.me.car, cs = p.cs, m = c.m, sp = c.speed, who = n ? D.e : pack.me, asp = cam.aspect, tall = clamp((1.25 - asp) / .7, 0, 1), snap = p.snap; if (D.e.jump && n) { D.e.jump = 0; p.snap = true; } if (who.boom) { crash().view(cam, who, dt); p.snap = true; return cam; } fw.set(-m[2], -m[5], -m[8]);
     const h = Math.atan2(fw.x, fw.z), vy = sp > 3 ? Math.atan2(c.v[0], c.v[2]) : h, dv = c.vf < -1 || back ? 0 : turn(vy - h), e = turn(h + clamp(dv, -1.1, 1.1) * .62 - cs.yaw); cs.yaw += snap ? e : e * (1 - Math.exp(-dt * 7.5));
     const acc = snap ? 0 : clamp(-c.acc[2] * .055, -.55, .5); cs.d += (acc - cs.d) * (1 - Math.exp(-dt * 4)); const r = (low ? 4.4 : 5.5) + tall * .9 + cs.d + sp * .008, yaw = cs.yaw + (back ? Math.PI : 0), up = (low ? .82 : 1.55) + tall * .3, x = c.p[0] - Math.sin(yaw) * r, z = c.p[2] - Math.cos(yaw) * r; if (snap) cs.g.i = c.cg.i; const g = trk.ground(x, z, cs.g), base = Math.max(c.p[1] - .47 + up, g.h + .45); cs.y += snap ? base - cs.y : (base - cs.y) * (1 - Math.exp(-dt * 10));
     cam.position.set(x, cs.y, z); if (sp > 25) { const k = (sp - 25) * .00022; cam.position.x += Math.sin(t * 47 + n) * k; cam.position.y += Math.sin(t * 61 + n) * k; } const hit = Math.max(c.hit, c.knock || 0); p.shake = Math.min(1.8, (p.shake || 0) * Math.exp(-dt * 5) + (hit > .8 && dt ? hit * .15 : 0)); if (p.shake > .01) { cam.position.y += Math.sin(t * 80) * p.shake * .07; cam.position.x += Math.sin(t * 93) * p.shake * .07; }

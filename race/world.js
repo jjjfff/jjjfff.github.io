@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF } from './track.js';
 import { makeLandmarks } from './places.js';
 import { makeEvent } from './event.js';
+import { makeTrees } from './trees.js';
 import { L, LK, LKU, SUND, HL, BEAM, share, mix } from './look.js';
 import { makeWeather } from './weather.js';
 
@@ -124,7 +125,7 @@ function dress(m, U, vary, pars, colour, more) {
   const id = 'd' + dressN++; m.customProgramCacheKey = () => id;
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + vary[0]).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vary[1]); s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + pars).replace('#include <color_fragment>', '#include <color_fragment>\n' + colour); more?.(s); }; return m;
 }
-export const inst = (scene, geo, mat, list, fn, cast, cell = 0) => { const by = new Map(); for (const e of list) { const k = cell ? Math.floor(e[0] / cell) + ',' + Math.floor(e[2] / cell) : 0; (by.get(k) || by.set(k, []).get(k)).push(e); } const out = []; for (const L of by.values()) { const m = new T.InstancedMesh(geo, mat, L.length), o = new T.Object3D(), c = new T.Color(); L.forEach((e, i) => { o.position.set(e[0], e[1], e[2]); o.rotation.set(0, 0, 0); o.scale.setScalar(1); fn(o, e, c, i); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (c.used) m.setColorAt(i, c); }); m.castShadow = !!cast; m.receiveShadow = cast === 2 || cast === 3; if (cast === 3) m.castShadow = false; m.computeBoundingSphere(); m.matrixAutoUpdate = false; scene.add(m); out.push(m); } return out; };
+export const inst = (scene, geo, mat, list, fn, cast, cell = 0, keep = false) => { const by = new Map(); for (const e of list) { const k = cell ? Math.floor(e[0] / cell) + ',' + Math.floor(e[2] / cell) : 0; (by.get(k) || by.set(k, []).get(k)).push(e); } const out = []; for (const L of by.values()) { const m = new T.InstancedMesh(geo, mat, L.length), o = new T.Object3D(), c = new T.Color(); L.forEach((e, i) => { o.position.set(e[0], e[1], e[2]); o.rotation.set(0, 0, 0); o.scale.setScalar(1); fn(o, e, c, i); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (c.used) m.setColorAt(i, c); }); m.castShadow = !!cast; m.receiveShadow = cast === 2 || cast === 3; if (cast === 3) m.castShadow = false; m.computeBoundingSphere(); m.matrixAutoUpdate = false; if (keep) m.items = L; scene.add(m); out.push(m); } return out; };
 
 // Things a car can hit, filed by the square of ground they stand on. A rectangle is [x, z, cos, sin, half width, half depth, top, eaves]; a trunk or post is [x, z, radius, top].
 export function makeSolids(list) {
@@ -317,9 +318,9 @@ export async function makeWorld(R, scene, trk, step, land) {
   { // hawthorn, bent by the wind
     const L = Array.from({ length: 30 }, () => { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * 1.7; return [.5 + Math.cos(a) * r, 1.3 + rnd() * 1.9 * (1 - r / 3.2), Math.sin(a) * r, .8 + rnd() * .4]; }); NEAR.push(mergeGeometries([limb([0, -.3, 0], [.5, 1.8, 0], .17, .08, 1, 5, .12), cards(L, .80, [.4, 1.3, 0], .8, 1)])); MID.push(cards(L.filter((_, i) => i % 4 === 0), 1.5, [.4, 1.3, 0], .85, 1)); FAR.push(cards(L.filter((_, i) => i % 9 === 0), 1.9, [.4, 1.3, 0], .85, 1)); }
   broad(1, 11.4, 3.1, 8, 1); // ash and sycamore, taller and more open
-  const plants = [[], [], [], [], []]; for (const [x, z, k, s] of D.trees) plants[k === 0 && vn(x * .05, z * .05) > .52 ? 4 : k].push([x, H(x, z) - .1, z, rnd() * 6.28, s, rnd()]);
+  const plants = [[], [], [], [], []]; D.trees.forEach(([x, z, k, s], id) => plants[k === 0 && vn(x * .05, z * .05) > .52 ? 4 : k].push([x, H(x, z) - .1, z, rnd() * 6.28, s, rnd(), id]));
   const grown = k => (o, e, c) => { o.rotation.y = k === 3 ? Math.PI * .1 + (e[5] - .5) : e[3]; const q = e[4] * (k === 0 ? 1.12 : 1.05); o.scale.set(q, q * (.86 + e[5] * .3), q); c.used = 1; const v = .72 + e[5] * .5, w = (e[5] * 7) % 1; { const b = [1.05, 1.0, 1.15, .72, .82][k]; c.setRGB(v * b * (.94 + w * .26), v * b, v * b * (.95 - w * .12)); } };
-  W.plants = NEAR.map((g, k) => inst(scene, g, treeMat, plants[k], grown(k), 2, 140).map(m => (m.kind = k, m))).flat(); W.woods = FAR.map((g, k) => inst(scene, g, treeMats[2], plants[k], grown(k), false, 1100)).flat(); // the distant ones go in big groups, because every group is a separate order to the graphics card
+  W.plants = NEAR.map((g, k) => inst(scene, g, treeMat, plants[k], grown(k), 2, 140, true).map(m => (m.kind = k, m))).flat(); W.woods = FAR.map((g, k) => inst(scene, g, treeMats[2], plants[k], grown(k), false, 1100, true)).flat(); W.trees = makeTrees({ scene, H, list: D.trees, near: W.plants, far: W.woods }); // the distant ones go in big groups, because every group is a separate order to the graphics card
   for (const m of W.plants) { m.lod = [m]; { const f = new T.InstancedMesh(MID[m.kind], treeMats[1], m.count); f.castShadow = true; f.instanceMatrix = m.instanceMatrix; f.instanceColor = m.instanceColor; f.boundingSphere = m.boundingSphere; f.matrixAutoUpdate = false; f.visible = false; scene.add(f); m.lod.push(f); } }
   { const g = cards([[0, 0, 0, 1], [.2, .15, .1, .9]], .50, [0, -.4, 0], .85, 1); W.tufts = inst(scene, g, LEAFM, leaves, (o, e, c) => { o.rotation.y = e[3]; o.scale.setScalar(e[4]); c.used = 1; const v = .55 + e[5] * .4; c.setRGB(v, v * 1.05, v * .8); }, 3, 120); }
   await step(.72);
@@ -357,7 +358,7 @@ export async function makeWorld(R, scene, trk, step, land) {
     const c = (r0, r1, h, x, y, z, rz = 0) => { const g = new T.CylinderGeometry(r1, r0, h, 7); if (rz) g.rotateZ(rz); g.translate(x, y, z); return g; }, L = W.lampPosts.map(p => [p.x, H(p.x, p.z), p.z, Math.atan2(-p.nz, p.nx)]), turn = (o, e) => { o.rotation.y = e[3]; };
     const post = mergeGeometries([c(.085, .085, 1.1, 0, .35, 0), c(.05, .035, 4.6, 0, 3.1, 0), c(.03, .025, 1.2, .56, 5.52, 0, 1.36 - Math.PI), new T.BoxGeometry(.52, .09, .20).translate(1.3, 5.68, 0)]), head = new T.BoxGeometry(.40, .03, .15).translate(1.3, 5.62, 0), lit = W.lampM = new T.MeshBasicMaterial({ color: '#000' });
     inst(scene, post, new T.MeshLambertMaterial({ color: '#2b302e' }), L, turn, true, 420); inst(scene, head, lit, L, turn, false, 420); }
-  W.solid = makeSolids([...solids, ...W.lampPosts.map(p => [p.x, p.z, .09, H(p.x, p.z) + 5]), ...posts2, ...D.trees.map(([x, z, k, s]) => [x, z, [.34, .22, .13, .20][k] * s, H(x, z) + 4])]);
+  W.solid = makeSolids([...solids, ...W.lampPosts.map(p => [p.x, p.z, .09, H(p.x, p.z) + 5]), ...posts2, ...D.trees.map(([x, z, k, s], id) => [x, z, [.34, .22, .13, .20][k] * s, H(x, z) + 4, W.trees.all[id]])]);
   await step(.97);
 
   const box = new T.Vector3(); let lastS = 1, eye = 1;

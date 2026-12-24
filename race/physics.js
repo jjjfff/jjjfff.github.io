@@ -1,6 +1,7 @@
 // Vehicle dynamics for a rear-engined sports car. No rendering here, so it also runs under Node for testing.
 // Body axes: x right, y up, -z forward. Origin at the centre of gravity.
 // Figures marked * are published ones for a car of this kind; the rest are estimates.
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const CAR = {
   mass: 1534 + 75,                  // * kerb weight (US spec 3,382 lb) plus a driver
   L: 2.45, front: .388,             // * wheelbase; share of weight on the front axle
@@ -14,8 +15,11 @@ export const CAR = {
   maxSteer: .56
 };
 const TQ = [[0, 0], [600, 180], [1000, 300], [1500, 410], [2000, 505], [2300, 530], [5000, 530], [5500, 524], [6000, 510], [6500, 487], [7000, 448], [7500, 395], [7700, 0]]; // * 530 Nm 2300-5000, 331 kW at 6500
+// How wet the road is, 0 dry to 1 streaming. Damp costs a little grip, rain about a quarter, and more at high speed as the tyres start to ride up on the water. Wet grass is worse still.
+export const ROAD = { wet: 0 };
+export const wetGrip = (v = 20) => 1 - ROAD.wet ** 1.5 * (.23 + .07 * clamp((v - 28) / 30, 0, 1));
 export const torqueAt = r => { for (let i = 1; i < TQ.length; i++) if (r < TQ[i][0]) { const a = TQ[i - 1], b = TQ[i]; return a[1] + (b[1] - a[1]) * (r - a[0]) / (b[0] - a[0]); } return 0; };
-const clamp = (x, a, b) => x < a ? a : x > b ? b : x, G = 9.81;
+const G = 9.81;
 const TC = 1.36, TB = Math.tan(Math.PI / (2 * TC)); // magic formula shape: peak at normalised slip 1, about 84% of grip when sliding
 const mf = s => Math.sin(TC * Math.atan(TB * s));
 
@@ -58,11 +62,11 @@ export class Car {
   }
 
   step(dt) { // dt about 1/60; subdivided
-    const n = Math.max(1, Math.ceil(dt * this.rate)), h = dt / n; this.hit = 0; this.scrape = 0; if (this.as.auto) this.auto(dt);
+    const n = Math.max(1, Math.ceil(dt * this.rate)), h = dt / n; this.hit = 0; this.scrape = 0; this.crash = 0; if (this.as.auto) this.auto(dt);
     for (let k = 0; k < n; k++) { if (k % 4 === 0) for (const w of this.wh) this.query(w); this.sub(h); if (k % 5 === 0) this.walls(); }
     const b = this.toB(...this.v); this.vf = -b[2]; this.speed = Math.hypot(...this.v); this.beta = this.speed > 2 ? Math.atan2(b[0], Math.abs(b[2])) : 0; this.rpm = this.we * 30 / Math.PI;
   }
-  query(w) { const a = this.toW(w.x, 0, w.z); w.px = this.p[0] + a[0]; w.pz = this.p[2] + a[2]; this.groundFn(w.px - this.m[1] * .4, w.pz - this.m[7] * .4, w.g); w.gx = w.px - this.m[1] * .4; w.gz = w.pz - this.m[7] * .4; }
+  query(w) { const a = this.toW(w.x, 0, w.z); w.px = this.p[0] + a[0]; w.pz = this.p[2] + a[2]; this.groundFn(w.px - this.m[1] * .4, w.pz - this.m[7] * .4, w.g); if (ROAD.wet > .01) { w.g.mu *= w.g.type > 1 ? 1 - ROAD.wet ** 1.5 * .30 : wetGrip(this.speed); w.g.roll *= 1 + .15 * ROAD.wet; } w.gx = w.px - this.m[1] * .4; w.gz = w.pz - this.m[7] * .4; }
 
   sub(dt) {
     const c = CAR, m = this.m, v = this.v, o = this.o, F = [0, -c.mass * G, 0], M = [0, 0, 0], inp = this.in, W = this.wh;
@@ -150,13 +154,18 @@ export class Car {
       if (pen > 0) { this.metal = g.rail; this.impulse(r, [nx, 0, nz], pen, .12, .22, .5); this.metal = false; }
       const low = g.h + .015 - (this.p[1] + this.toW(a[0], -.36, a[2])[1]); if (low > 0) this.impulse(this.toW(a[0], -.36, a[2]), [g.nx, g.ny, g.nz], low, .05, .3, .25);
     }
-    if (this.solid) for (const o of this.solid(this.p[0], this.p[2])) o.length > 5 ? this.block(o, pts) : this.trunk(o[0], o[1], o[2], o[3]);
+    if (this.solid) for (const o of this.solid(this.p[0], this.p[2])) o.length > 5 ? this.block(o, pts) : this.trunk(o[0], o[1], o[2], o[3], o[4]);
   }
-  trunk(x, z, rad, top) { // a tree, a post or the corner of a building: a circle against the outline of the car
-    const m = this.m, dx = x - this.p[0], dz = z - this.p[2]; if (dx * dx + dz * dz > 10 || top < this.p[1]) return;
+  trunk(x, z, rad, top, tree) { // a tree, a post or the corner of a building: a circle against the outline of the car
+    if (tree?.down) return; const m = this.m, dx = x - this.p[0], dz = z - this.p[2]; if (dx * dx + dz * dz > 10 || top < this.p[1]) return;
     const lx = dx * m[0] + dz * m[6], lz = dx * m[2] + dz * m[8], cx = clamp(lx, -.93, .93), cz = clamp(lz, -2.48, 1.95); let nx = cx - lx, nz = cz - lz, d = Math.hypot(nx, nz), pen, ax = cx, az = cz; if (d >= rad) return;
     if (d > 1e-5) { pen = rad - d; nx /= d; nz /= d; } else { const ex = .93 - Math.abs(lx), ef = lz + 2.48, er = 1.95 - lz; nx = nz = 0; if (ex < ef && ex < er) { nx = -Math.sign(lx) || 1; pen = ex + rad; ax = Math.sign(lx) * .93; } else if (ef < er) { nz = 1; pen = ef + rad; az = -2.48; } else { nz = -1; pen = er + rad; az = 1.95; } }
-    const X = m[0] * nx + m[2] * nz, Z = m[6] * nx + m[8] * nz, l = Math.hypot(X, Z) || 1; this.impulse(this.toW(ax, 0, az), [X / l, 0, Z / l], Math.min(pen, .6), .10, .3, .5);
+    const X = m[0] * nx + m[2] * nz, Z = m[6] * nx + m[8] * nz, l = Math.hypot(X, Z) || 1, r = this.toW(ax, 0, az), n = [X / l, 0, Z / l]; if (tree && this.fell && this.snap(tree, r, n)) return; this.impulse(r, n, Math.min(pen, .6), .10, .3, .5);
+  }
+  snap(tree, r, n) { // hit hard enough, a tree gives way: the car loses some speed, takes a knock and carries on
+    const v = this.v, vn = -(v[0] * n[0] + v[2] * n[2]); if (vn < tree.min) return false; const dv = Math.min(tree.cost, vn * .6), c = CAR; for (const k of [0, 2]) v[k] += n[k] * dv; this.o[1] += clamp((r[2] * n[0] - r[0] * n[2]) * dv * c.mass / c.I[1], -.9, .9) * .5; v[1] += .12 * dv;
+    this.blows?.push([r.slice(), n.slice(), Math.min(vn, 3.5 + tree.cost * 1.9)]); this.hit = Math.max(this.hit, 1.6 + tree.cost); const l = Math.hypot(v[0], v[2]) || 1, fx = v[0] / l, fz = v[2] / l, sd = (tree.x - this.p[0]) * -fz + (tree.z - this.p[2]) * fx > 0 ? 1.1 : -1.1; this.fell(tree, fx - fz * sd, fz + fx * sd, vn);
+     return true;
   }
   block(o, pts) { // the walls of a building: each corner of the car against the side it came in through
     const [x, z, c, s, hw, hd, top] = o; if (top < this.p[1]) return; const loc = (a, b) => { const dx = a - x, dz = b - z; return [c * dx - s * dz, s * dx + c * dz]; }, [mu, mv] = loc(this.p[0], this.p[2]); if (Math.abs(mu) > hw + 3 || Math.abs(mv) > hd + 3) return; const side = Math.abs(mu) - hw > Math.abs(mv) - hd;
@@ -170,6 +179,6 @@ export class Car {
     const den = d => 1 / c.mass + dot(X(iI(X(r, d)), r), d), j = -(1 + e) * vn / den(n); apply(n, j); const t = cv.map((x, k) => x - n[k] * vn), tl = Math.hypot(...t); if (tl > .05) { const d = t.map(x => -x / tl); apply(d, Math.min(mu * j, tl / den(d))); }
     if (this.blows && corr === .5 && this.blows.length < 12 && (vn < -1.6 || tl > 5 && Math.random() < .05)) this.blows.push([r.slice(), n.slice(), Math.max(-vn, 1)]);
     if (corr === .5 && (tl > 4 || vn < -2)) this.rub = [this.p[0] + r[0], this.p[1] + r[1], this.p[2] + r[2], Math.max(tl, -vn * 2), this.metal, n[0], n[2]];
-    this.hit = Math.max(this.hit, -vn); this.scrape = Math.max(this.scrape, tl);
+    this.hit = Math.max(this.hit, -vn); this.crash = Math.max(this.crash, corr === .5 ? -vn : -vn * .7); this.scrape = Math.max(this.scrape, tl);
   }
 }

@@ -1,21 +1,16 @@
 // The director: picks cinematic camera positions along the road while the car drives itself.
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t);
-const PLACES1 = [ // metres round the loop
-  [70, 'The Fork', 'The top of the moor'], [880, 'The Edge', 'Gritstone cliffs above the valley'], [1900, 'The Valley', 'Down between dry stone walls'], [3640, 'The Village', 'Down the main street and hard left'], [5380, 'The Crossroads', 'Left again, and the climb begins'], [7080, 'The Tor', 'Back up onto the moor'],
-];
 // moments worth a particular shot: [from, to, kind, options]
 const CUES1 = [[640, 800, 'vista', { to: [-4560, 420, 440], r: 11, h: 1.5 }], [1000, 1160, 'far'], [1560, 1700, 'pack', { r: 26, h: 11, a: 3.3, da: -.5 }], [2400, 2500, 'crane'], [3890, 4000, 'corner', { at: 4021, sd: 1, l: 5.6, h: 1.3 }], [5360, 5470, 'corner', { at: 5488, sd: 1, l: 6, h: 1.5 }], [6260, 6420, 'pack', { r: 24, h: 10, a: 2.6, da: .5 }], [6560, 6720, 'far'], [7150, 7310, 'vista', { to: [-3383, 1802, 432], r: 10, h: 2 }], [8080, 8180, 'corner', { at: 8240, sd: 1, l: 7.5, h: 2.2 }]];
 const MIX = ['tele', 'chase', 'wheel', 'pack', 'front', 'tele', 'duel', 'side', 'heli', 'nose', 'low', 'tele', 'drone', 'rear'];
-const PLACES2 = L => [[L - 7900, 'The Tor', 'Down off the moor'], [L - 5600, 'The Crossroads', 'Hard right, back towards the village'], [L - 4260, 'The Village', 'Down the main street to the start'], [L - 3150, 'The Valley', 'The climb, between dry stone walls'], [L - 1500, 'The Edge', 'Gritstone cliffs above the valley'], [L - 90, 'The Fork', 'The top of the moor, and sharp right']];
 // the one-way course
-const PLACES3 = [[492, 'The Inn', 'Down the lane, out onto the moor'], [2440, 'The Moor Road', 'Hard right, and open country'], [5610, 'The Fork', 'Past the old coaching inn and down to the brook'], [6330, 'The Brook', 'Over the bridge and up through the rocks'], [7790, 'The View', 'Hard right, and the whole valley opens up'], [9010, 'The Bends', 'Down through the trees'], [10120, 'The Village', 'Round the last bends to the main street']];
 const CUES3 = [[1300, 1440, 'pack', { r: 26, h: 11, a: 3.3, da: -.5 }], [2300, 2400, 'corner', { at: 2425, sd: -1, l: 6, h: 1.5 }], [3300, 3440, 'far'], [4500, 4640, 'pack', { r: 24, h: 10, a: 2.6, da: .5 }], [5480, 5575, 'corner', { at: 5600, sd: -1, l: 6, h: 1.4 }], [6170, 6260, 'corner', { at: 6285, sd: 1, l: 5.6, h: 1.3 }], [6900, 7040, 'far'], [7660, 7750, 'corner', { at: 7780, sd: -1, l: 6, h: 1.5 }], [7900, 8060, 'pack', { r: 26, h: 12, a: 3.3, da: -.5 }], [8880, 8965, 'corner', { at: 8995, sd: 1, l: 5.6, h: 1.4 }], [10090, 10185, 'corner', { at: 10215, sd: 1, l: 5.6, h: 1.3 }]];
 const HW = 3.55, END = ['front', 'rear', 'low', 'chase', 'nose']; // the shots used once the race is over ride on the car, so nothing can stand in the way
 export const SWOOP = 7.4; // seconds of drone flight before the start lights
 export function makeFilm(trk, H, trees) {
-  let PLACES = PLACES1, CUES = CUES1; const f = { on: false }, S = s => trk.ix(Math.round(s / trk.ds)); let k = 0, shot = null, t = 0, used = new Set(), sm = null, side = 1, seen = -1;
-  f.route = back => { const L = trk.L; if (trk.open) { PLACES = PLACES3; CUES = CUES3; return; } PLACES = back ? PLACES2(L) : PLACES1; CUES = back ? CUES1.map(([a, b, k, o]) => [L - b, L - a, k, o && o.at ? { ...o, at: L - o.at, sd: -o.sd } : o]) : CUES1; };
-  f.reset = () => { shot = null; used = new Set(); seen = -1; k = 0; f.gk = 0; f.look = null; f.news = f.end = false; };
+  let CUES = CUES1; const f = { on: false }, S = s => trk.ix(Math.round(s / trk.ds)); let k = 0, shot = null, t = 0, used = new Set(), sm = null, side = 1;
+  f.route = back => { const L = trk.L; if (trk.open) { CUES = CUES3; return; } CUES = back ? CUES1.map(([a, b, k, o]) => [L - b, L - a, k, o && o.at ? { ...o, at: L - o.at, sd: -o.sd } : o]) : CUES1; };
+  f.reset = () => { shot = null; used = new Set(); k = 0; f.gk = 0; f.look = null; f.news = f.end = false; };
   f.gk = 0; f.shot = () => shot; f.next = () => { shot = null; };
   const post = (s, sd, want, up) => { const i = S(s), b = sd < 0 ? trk.WL[i] : trk.WR[i], ty = (sd < 0 ? trk.tl : trk.tr)[i], l = sd * Math.min(want, ty === 6 ? (want > b - .55 && want < b + 1 ? b - .55 : trk.room[sd < 0 ? 0 : 1][i] - 1) : ty ? b - .55 : b - 1); return trk.at(i, l, up); };
   const clear = (a, c) => { if (trees(a[0], a[2], 6)) return false; for (let q = .12; q < .9; q += .08) { const x = lerp(a[0], c[0], q), y = lerp(a[1], c[1] + .4, q), z = lerp(a[2], c[2], q); if (H(x, z) > y - .15) return false; } return true; };
@@ -35,7 +30,7 @@ export function makeFilm(trk, H, trees) {
     else if (kind === 'drone' || kind === 'pack') { P.r ??= 13 + (k % 3) * 5; P.h ??= 4 + (k % 4) * 2; P.a ??= Math.PI + side * .7; P.da ??= -side * .16; P.len = 8.5; if (kind === 'pack') { P.r += 6; P.h += 3; } }
     else P.len = { heli: 7.5, wheel: 4.5, nose: 4, low: 5.5, duel: 5.5, chase: 6 }[kind] || 6;
   }
-  // moves the camera. returns a caption when a new place comes up
+  // moves the camera
   f.shoot = (cam, car, dt) => {
     const s = car.cg.s, m = car.m, tall = cam.aspect < 1; if (!shot || t > shot.len || shot.past || t > 2.6 && due(s) && !f.grid) pick(car, s); t += dt; const P = shot, u = clamp(t / P.len, 0, 1), fx = -m[2], fz = -m[8], h = Math.atan2(fx, fz), c = car.p; let p, a = [c[0], c[1] + .05, c[2]], fov = 42, hard = false, roll = 0;
     const rel = (x, y, z) => { const w = car.toW(x, y, z); return [c[0] + w[0], c[1] + w[1], c[2] + w[2]]; };
@@ -58,7 +53,6 @@ export function makeFilm(trk, H, trees) {
     if (!P.p) { const g = H(p[0], p[2]) + (hard ? .16 : .45); if (p[1] < g) p[1] = g; const q = trk.ground(p[0], p[2], { i: car.cg.i }); if (q && Math.abs(q.lat) > (q.lat < 0 ? trk.WL : trk.WR)[q.i | 0] - .5) p[1] = Math.max(p[1], g + 1.9); }
     if (!sm) sm = { p: p.slice(), a: a.slice() }; else { const kp = hard ? 1 : 1 - Math.exp(-dt * 6), ka = hard ? 1 : 1 - Math.exp(-dt * 14); if (P.p) sm.p = p; else { const mv = [car.v[0] * dt, car.v[1] * dt, car.v[2] * dt]; for (let i = 0; i < 3; i++) { sm.p[i] += mv[i]; sm.p[i] += (p[i] - sm.p[i]) * kp; } } for (let i = 0; i < 3; i++) { sm.a[i] += car.v[i] * dt; sm.a[i] += (a[i] - sm.a[i]) * ka; } }
     const w = P.p ? .010 : .006; f.w = (f.w || 0) + dt; cam.position.set(...sm.p); cam.up.set(0, 1, 0); cam.lookAt(sm.a[0] + Math.sin(f.w * 1.3) * w * 3, sm.a[1] + Math.sin(f.w * 1.9 + 1) * w * 3, sm.a[2]); fov = tall ? Math.min(78, fov * 1.55) : fov; if (roll) cam.rotateZ(roll); if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; } f.dist = Math.hypot(sm.p[0] - c[0], sm.p[1] - c[1], sm.p[2] - c[2]); f.kind = P.kind; f.t = t;
-    let j = -1; PLACES.forEach((q, i) => { if (s >= q[0] - 12) j = i; }); if (j !== seen) { seen = j; if (j >= 0 && s - PLACES[j][0] < 200 && !f.grid) return PLACES[j]; } return null;
   };
   return f;
 }

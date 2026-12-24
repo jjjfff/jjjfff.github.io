@@ -8,21 +8,22 @@ const PANEL = { // where a loose panel hangs from, how hard a knock loosens it
   1: { at: [-.35, .45, 0], hang: 34 }, 2: { at: [2.75, .5, 0], hang: 34 }, 3: { at: [.6, .86, 0], hang: 50 }, 4: { at: [2.85, .97, 0], hang: 55 }, 5: { at: [.95, .9, .8], hang: 22 }, 6: { at: [.95, .9, -.8], hang: 22 } };
 
 // ---------------------------------------------------------------- how damaged surfaces look
-const NOISE = `varying float vHurt;varying vec3 vBody;uniform float uDirt;
+const NOISE = `varying float vHurt;varying vec3 vBody;uniform float uDirt,uChar;
 float dh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float dn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(dh(i),dh(i+vec2(1,0)),f.x),mix(dh(i+vec2(0,1)),dh(i+1.),f.x),f.y);}
 float crack(vec2 p){vec2 i=floor(p),f=p-i;float a=9.,b=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),o=vec2(dh(i+g),dh(i+g+7.7)),r=g+o-f;float d=dot(r,r);if(d<a){b=a;a=d;}else b=min(b,d);}return sqrt(b)-sqrt(a);}`;
 export function hurtable(m, kind, u = {}) {
-  const old = m.onBeforeCompile, key = m.customProgramCacheKey?.(); u.uDirt ||= { value: 0 };
-  m.onBeforeCompile = (s, r) => { old?.call(m, s, r); s.uniforms.uDirt = u.uDirt;
+  const old = m.onBeforeCompile, key = m.customProgramCacheKey?.(); u.uDirt ||= { value: 0 }; u.uChar ||= { value: 0 };
+  m.onBeforeCompile = (s, r) => { old?.call(m, s, r); s.uniforms.uDirt = u.uDirt; s.uniforms.uChar = u.uChar;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float hurt;varying float vHurt;varying vec3 vBody;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHurt=hurt;vBody=position*length(modelMatrix[0].xyz);');
     let f = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE);
     if (kind === 'paint') f = f.replace('#include <color_fragment>', `#include <color_fragment>
-      float bare=0.,mud=0.;if(vHurt>.01){float q=dn(vec2(vBody.x*5.+vBody.z*5.,vBody.y*170.))*.62+dn(vec2(vBody.x*31.+vBody.z*27.,vBody.y*48.))*.55;bare=smoothstep(1.02-vHurt*.8,1.10-vHurt*.8,q);
+      float bare=0.,mud=0.,burnt=0.;if(vHurt>.01){float q=dn(vec2(vBody.x*5.+vBody.z*5.,vBody.y*170.))*.62+dn(vec2(vBody.x*31.+vBody.z*27.,vBody.y*48.))*.55;bare=smoothstep(1.02-vHurt*.8,1.10-vHurt*.8,q);
         float deep=smoothstep(1.12-vHurt*.62,1.2-vHurt*.62,q);diffuseColor.rgb=mix(mix(diffuseColor.rgb,vec3(.26,.27,.27),bare*.85),vec3(.42,.42,.43),deep);}
-      if(uDirt>.01){float q=dn(vBody.xy*9.+vBody.z*7.)*.6+dn(vBody.xz*37.+vBody.y*31.)*.4;float tail=smoothstep(1.2,2.1,vBody.z);mud=clamp(uDirt*1.5*max(smoothstep(.30,-.42,vBody.y),tail*smoothstep(.62,-.10,vBody.y)*.8)*(.25+q*1.3)*(1.+.25*tail),0.,.93);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.085,.055),mud);}`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,.5,bare),.95,mud);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-mud;')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=(1.-bare*.9)*(1.-mud);\n#endif');
+      if(uDirt>.01){float q=dn(vBody.xy*9.+vBody.z*7.)*.6+dn(vBody.xz*37.+vBody.y*31.)*.4;float tail=smoothstep(1.2,2.1,vBody.z);mud=clamp(uDirt*1.5*max(smoothstep(.30,-.42,vBody.y),tail*smoothstep(.62,-.10,vBody.y)*.8)*(.25+q*1.3)*(1.+.25*tail),0.,.93);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.085,.055),mud);}
+      if(uChar>.01){float q=dn(vBody.xz*3.1+vBody.y*2.3)*.6+dn(vBody.xz*13.+vBody.y*17.)*.4;burnt=uChar*smoothstep(.12,.50,q+.18);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.012,.011,.010),vec3(.10,.085,.075),smoothstep(.55,.85,q)),burnt);}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(mix(roughnessFactor,.5,bare),.95,mud),.92,burnt);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=(1.-mud)*(1.-burnt);')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=(1.-bare*.9)*(1.-mud)*(1.-burnt);\n#endif');
     if (kind === 'plain') f = f.replace('#include <alphamap_fragment>', `{float q=dn(vec2(vBody.x*6.+vBody.z*6.,vBody.y*150.))*.6+dn(vBody.xz*40.+vBody.y*37.)*.5;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.17),smoothstep(1.02-vHurt*.75,1.12-vHurt*.75,q)*.8*step(.01,vHurt));}\n#include <alphamap_fragment>`);
     if (kind === 'glass') f = f.replace('#include <roughnessmap_fragment>', `float ck=0.;if(vHurt>.06){vec2 p=vec2(vBody.x+vBody.y*.7,vBody.z+vBody.y*.45);float w=fwidth(p.x)+fwidth(p.y);vec2 b=p+.03*vec2(dn(p*40.),dn(p.yx*40.+3.));ck=max((1.-smoothstep(.0,.03+w*34.,crack(b*34.)))*.55*smoothstep(.25,.6,vHurt),(1.-smoothstep(.0,.022+w*11.,crack(b*11.)))*.8)*smoothstep(.06,.3,vHurt);ck=clamp(ck+.10*smoothstep(.3,.8,vHurt),0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.46,.47),ck);diffuseColor.a=max(diffuseColor.a,ck*.85);}\n#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.6,ck);`);
     if (kind === 'lamp') f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float k=smoothstep(.28,.5,vHurt);totalEmissiveRadiance*=1.-k;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03),k*.8);}');
@@ -48,7 +49,11 @@ export function makeDamage({ table }) {
   D.add = (car, model, meshes, o = {}) => { // meshes: [{ mesh, key, soft }], with each mesh's matrix already in model space
     const e = { car, model, meshes, u: o.u || {}, still: o.still, name: o.name, queue: [], t: 0 }; for (const m of meshes) { m.geo = m.mesh.geometry; m.mat0 = m.mesh.matrix.clone(); m.s = new T.Vector3().setFromMatrixScale(m.mat0).x; const p = m.mat0.elements; m.o = [p[12], p[13], p[14]]; }
     clean(e); D.cars.push(e); return e; };
-  function clean(e) { for (const m of e.meshes) { if (m.mesh.geometry !== m.geo) { m.mesh.geometry.dispose(); m.mesh.geometry = m.geo; } m.bent = null; m.gone = 0; } for (const g of e.guts || []) e.model.remove(g); for (const k in e.loose || {}) e.loose[k].g.parent?.remove(e.loose[k].g); e.guts = []; e.loose = {}; e.strain = [0, 0, 0, 0, 0, 0, 0]; e.lamp = [0, 0, 0, 0]; e.car.broken = e.lamp; e.queue.length = 0; e.car.blows = []; e.u.uDirt && (e.u.uDirt.value = 0); e.total = 0; }
+  function clean(e) { for (const m of e.meshes) { if (m.mesh.geometry !== m.geo) { m.mesh.geometry.dispose(); m.mesh.geometry = m.geo; } m.bent = null; m.gone = 0; } for (const g of e.guts || []) e.model.remove(g); for (const k in e.loose || {}) e.loose[k].g.parent?.remove(e.loose[k].g); e.guts = []; e.loose = {}; e.strain = [0, 0, 0, 0, 0, 0, 0]; e.lamp = [0, 0, 0, 0]; e.car.broken = e.lamp; e.queue.length = 0; e.car.blows = []; e.u.uDirt && (e.u.uDirt.value = 0); e.u.uChar && (e.u.uChar.value = 0); e.total = 0; }
+  const of = car => D.cars.find(e => e.car === car);
+  D.char = (car, on) => { const e = of(car); if (!e) return; if (e.u.uChar) e.u.uChar.value = on ? 1 : 0; if (on) e.lamp.fill(1); }; // burnt out: black paint and no lights
+  D.fix = car => { const e = of(car); if (e) clean(e); };
+  D.apply = (car, b) => { const e = of(car); if (e && D.on) take(e, b); };
   D.repair = () => { for (const e of D.cars) clean(e); };
 
   const bendable = m => { if (m.bent) return m.bent; const g = m.geo, P = g.attributes.position, N = g.attributes.normal, n = P.count, p = new Float32Array(n * 3), q = new Int16Array(n * 4), h = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { p[i * 3] = P.getX(i); p[i * 3 + 1] = P.getY(i); p[i * 3 + 2] = P.getZ(i); q[i * 4] = N.getX(i) * 32767; q[i * 4 + 1] = N.getY(i) * 32767; q[i * 4 + 2] = N.getZ(i) * 32767; }

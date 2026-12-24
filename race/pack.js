@@ -17,7 +17,7 @@ export function makePack(T, me) {
 
   const slot = k => { const s = T.s0 - 7 - k * 7.5; return [T.ix(Math.round(s / T.ds)), k % 2 ? 1.75 : -1.75]; };
   P.grid = () => { // the quickest start at the front, you start at the back
-    P.t = 0; P.on = false; P.blast = null; for (const e of P.cars) e.car.tune = !e.human && TUNE[P.level] || null; for (const e of P.all) e.out = 0; const order = [...P.cars].sort((a, b) => b.skill - a.skill); order.push(P.me);
+    P.t = 0; P.on = false; P.blast = null; for (const e of P.cars) e.car.tune = !e.human && TUNE[P.level] || null; for (const e of P.all) { e.out = 0; e.crashed = false; } const order = [...P.cars].sort((a, b) => b.skill - a.skill); order.push(P.me);
     order.forEach((e, k) => { const [i, lat] = slot(k); put(e, i, lat, 0); e.prog = T.wrap(e.s - T.s0); e.done = 0; e.lap = 0; e.off = e.want = lat - T.line[i]; e.stuck = 0; }); rank();
   };
   function put(e, i, lat, v) { e.car.place(T.at(i, lat), Math.atan2(-T.TX[i], -T.TZ[i]), i); T.ground(e.car.p[0], e.car.p[2], e.car.cg); e.s = e.car.cg.s; if (v) { const c = e.car, m = c.m; c.v = [-m[2] * v, -m[5] * v, -m[8] * v]; for (const w of c.wh) w.w = v / w.R; } }
@@ -53,7 +53,7 @@ export function makePack(T, me) {
       else if (hold) { c.in.steer = 0; c.in.brake = 1; c.in.hand = 1; c.in.throttle = hold > 1 ? .35 + .3 * Math.max(0, Math.sin(P.idle * (5 + e.seed * 3) + e.seed * 9)) : 0; }
       else { const f = P.steer(e, dt, undefined, e.done ? 21 : 99); if (P.t < 1.2 + e.seed * .25) f.throttle *= clamp((P.t - e.seed * .22) * 3, 0, 1); Object.assign(c.in, f, { hand: 0 }); if (c.gear < 0) c.shift(1); }
       c.step(dt); T.ground(c.p[0], c.p[2], c.cg);
-      if (!hold && !(T.open && e.done)) { const bad = self && c.speed < 2.2 || c.m[4] < .3 || self && Math.abs(c.cg.lat) > HALF + 5 || !isFinite(c.p[0]); e.stuck = bad ? e.stuck + dt : Math.max(0, e.stuck - dt * 2); if (e.stuck > (c.m[4] < .3 ? 1.6 : 3) && clearAt(e)) { const i = T.ix((c.cg.i | 0) + 2); put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; } else if (e.stuck > 8) for (let q = 6; q < 40; q += 3) { const i = T.ix((c.cg.i | 0) + q); if (P.all.some(o => o !== e && o.out !== 3 && Math.abs(T.wrap(o.s - i * T.ds)) < 9)) continue; put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; break; } } }
+      if (!hold && !e.boom && !(T.open && e.done)) { const bad = self && c.speed < 2.2 || c.m[4] < .3 || self && Math.abs(c.cg.lat) > HALF + 5 || !isFinite(c.p[0]); e.stuck = bad ? e.stuck + dt : Math.max(0, e.stuck - dt * 2); if (e.stuck > (c.m[4] < .3 ? 1.6 : 3) && clearAt(e)) { const i = T.ix((c.cg.i | 0) + 2); put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; } else if (e.stuck > 8) for (let q = 6; q < 40; q += 3) { const i = T.ix((c.cg.i | 0) + q); if (P.all.some(o => o !== e && o.out !== 3 && Math.abs(T.wrap(o.s - i * T.ds)) < 9)) continue; put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; break; } } }
     P.idle = (P.idle || 0) + dt; P.touch(); track(dt); rank();
   };
   // the engine goes: a second of smoke and misfires, then the bang, a spin, and the car rolls to a stop at the side of the road. out: 1 failing, 2 blown, 3 left behind and forgotten

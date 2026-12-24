@@ -1,8 +1,8 @@
 // Turns a player's -1..1 steering, or the racing line, into a road wheel angle. Shared by touch, keys and gamepad.
-import { CAR } from './physics.js';
+import { CAR, wetGrip } from './physics.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 // The most steering that is any use at this speed: enough to put the front tyres just past their peak.
-export function usefulLock(car) { const v = Math.max(car.speed, 1), g = 9.81 * 1.12 * (car.gmu || 1); return clamp(CAR.L * g / (v * v) + .118 * (car.gmu < .8 ? 1.5 : 1), 0, CAR.maxSteer); }
+export function usefulLock(car) { const v = Math.max(car.speed, 1), g = 9.81 * 1.12 * (car.gmu || 1); return clamp(CAR.L * g / (v * v) + .118 * (car.gmu < .8 * wetGrip(v) ? 1.5 : 1), 0, CAR.maxSteer); }
 export function steerFor(car, x, help) { // help 0..1 adds the quick opposite lock a practised driver gives as the tail steps out
   const lock = usefulLock(car), v = Math.max(car.speed, 1), b = clamp((v - 4) / 6, 0, 1) * help, slide = Math.abs(car.beta) > .035 ? car.beta - Math.sign(car.beta) * .035 : 0;
   const ay = 9.81 * 1.05 * (car.gmu || 1) / v, want = -clamp(v * Math.tan(x * lock) / (CAR.L * (1 + v * v / 2800)), -ay, ay), e = car.o[1] - want, over = e * Math.sign(car.o[1]) > 0 ? e : 0; // rotating more than was asked for
