@@ -2,14 +2,15 @@
 import { CAR } from './physics.js';
 const STEP = 1 / 15, F = 14, BLOCK = 450, MOST = 40, clamp = (x, a, b) => x < a ? a : x > b ? b : x; // F numbers for each car in each frame; blocks of half a minute; no more than twenty minutes
 export function makeReplay({ pack, trk, damage, trees, crash, fire }) {
-  const N = pack.all.length, W = N * F, R = { on: false, t: 0, end: 0, n: 0, ev: [], blocks: [], time: [], speed: 1, paused: false }; let acc = 0, ei = 0, keep = null;
-  R.clear = () => { R.n = 0; R.ev.length = 0; R.blocks.length = 0; R.time.length = 0; R.end = 0; acc = STEP; };
+  const N = pack.all.length, W = N * F, R = { on: false, t: 0, end: 0, n: 0, ev: [], blocks: [], time: [], prog: [], speed: 1, paused: false }; let acc = 0, ei = 0, keep = null;
+  R.clear = () => { R.n = 0; R.ev.length = 0; R.blocks.length = 0; R.time.length = R.prog.length = 0; R.end = 0; acc = STEP; };
   const slot = i => [R.blocks[i / BLOCK | 0], i % BLOCK * W];
   R.note = (...e) => { if (!R.on && R.time.length && R.ev.length < 6000) R.ev.push([pack.t, ...e]); };
   R.rec = dt => { // one more note, if it is time for one
-    if ((acc += dt) < STEP || R.n >= BLOCK * MOST) return; acc %= STEP; if (R.n % BLOCK === 0) R.blocks.push(new Float32Array(BLOCK * W)); const [B, o] = slot(R.n++); R.time.push(R.end = pack.t);
+    if ((acc += dt) < STEP || R.n >= BLOCK * MOST) return; acc %= STEP; if (R.n % BLOCK === 0) R.blocks.push(new Float32Array(BLOCK * W)); const [B, o] = slot(R.n++); R.time.push(R.end = pack.t); R.prog.push(pack.me.prog);
     pack.all.forEach((e, k) => { const c = e.car, j = o + k * F; let s = 0, l = 0; for (const w of c.wh) if (w.contact) { s = Math.max(s, w.slip); l = Math.max(l, Math.hypot(w.vy || 0, w.w * w.R - (w.vx || 0))); } B.set(c.p, j); B.set(c.q, j + 3); B[j + 7] = c.steer; B[j + 8] = c.in.throttle; B[j + 9] = c.in.brake; B[j + 10] = c.rpm; B[j + 11] = c.gear; B[j + 12] = s; B[j + 13] = l; }); };
   const find = t => { let a = 0, b = R.n - 1; while (b - a > 1) { const m = a + b >> 1; R.time[m] <= t ? a = m : b = m; } return a; };
+  R.along = () => { const i = find(R.t), j = Math.min(i + 1, R.n - 1), u = clamp((R.t - R.time[i]) / Math.max(1e-6, R.time[j] - R.time[i]), 0, 1); return R.prog[i] + (R.prog[j] - R.prog[i]) * u; }; // how far you had come, laps and all
   const curve = (a, b, c, d, t) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
   // where car k was at time t: place and heading into o
   R.at = (t, o, k = 0) => { const i = find(t), u = clamp((t - R.time[i]) / Math.max(1e-6, R.time[i + 1] - R.time[i]), 0, 1), get = n => { const [B, q] = slot(clamp(n, 0, R.n - 1)); return [B, q + k * F]; }, [A, a] = get(i), [C, c] = get(i + 1), [Y, y] = get(i - 1), [Z, z] = get(i + 2), far = (P, p, Q, q) => Math.hypot(P[p] - Q[q], P[p + 2] - Q[q + 2]) > 8, jump = far(A, a, C, c), v = jump ? 0 : u;

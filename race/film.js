@@ -34,7 +34,7 @@ export function makeFilm(trk, H, trees) {
   }
   // moves the camera
   f.shoot = (cam, car, dt) => {
-    const s = car.cg.s, m = car.m, tall = cam.aspect < 1; if (!shot || t > shot.len || shot.past || t > 2.6 && due(s) && !f.grid) pick(car, s); t += dt; const P = shot, u = clamp(t / P.len, 0, 1), fx = -m[2], fz = -m[8], h = Math.atan2(fx, fz), c = car.p; let p, a = [c[0], c[1] + .05, c[2]], fov = 42, hard = false, roll = 0;
+    const s = car.cg.s, m = car.m, tall = cam.aspect < 1; if (!shot || t > shot.len || shot.past || t > 2.6 && !shot.hold && due(s) && !f.grid) pick(car, s); t += dt; const P = shot, u = clamp(t / P.len, 0, 1), fx = -m[2], fz = -m[8], h = Math.atan2(fx, fz), c = car.p; let p, a = [c[0], c[1] + .05, c[2]], fov = 42, hard = false, roll = 0;
     const rel = (x, y, z) => { const w = car.toW(x, y, z); return [c[0] + w[0], c[1] + w[1], c[2] + w[2]]; };
     if (P.p) { p = P.p.slice(); const d = Math.hypot(c[0] - p[0], c[2] - p[2]); if (P.kind === 'crane') p[1] += ease(u) * 7.5; fov = clamp(2 * Math.atan((P.kind === 'far' ? 17 : P.kind === 'crane' ? 8 : P.kind === 'corner' ? 7.5 : 5.2) / d) * 57.3, 9, 62); P.past = P.s !== undefined && trk.wrap(s - P.s) > (P.kind === 'far' ? 40 : 24); }
     else if (P.kind === 'swoop') { // one flight: in from ahead of the front row, low over every car, then round and down behind yours
