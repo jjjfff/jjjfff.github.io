@@ -457,7 +457,7 @@ function headlamps(c, own = car, dt = 0) { // the four nearest cars carry light:
   for (let k = 0; k < 4; k++) { const e = L[k]?.[1]; if (!e) { HL[k * 8 + 3] = 1e-6; continue; } const m = e.car.m, w = e.car.toW(0, ...e.car.c.beam), p = e.car.p; HL.set([p[0] + w[0], p[1] + w[1], p[2] + w[2], (950 + 350 * LK.rain) * LK.lamps, -m[2], -m[5] - .012, -m[8], e.car.in.brake > .05 ? 1 : 0], k * 8); }
   world.aim();
 }
-function sunAt(car) { v1.set(car.p[0] - car.m[2] * 20, car.p[1], car.p[2] - car.m[8] * 20); const tx = world.sunStep; v1.set(Math.round(v1.x / tx) * tx, v1.y, Math.round(v1.z / tx) * tx); world.sun.target.position.copy(v1); world.sun.position.copy(v1).addScaledVector(SUN, 210); }
+function sunAt(car) { v1.set(car.p[0] - car.m[2] * 20, car.p[1], car.p[2] - car.m[8] * 20); world.sunTo(v1); }
 function draw(dt) {
   weather(dt); if (duo.live) return drawDuo(dt);
   pose(dt); camera(dt, now); rivals.pose(cam.position, trk, dt, VIEW[look.view][2]); { const L = [[car, brakeGlow]]; for (const r of rivals.list) if (r.d < 420 && r.e.out < 2) L.push([r.e.car, r.br]); rivals.lamps(L, cam.position, innerHeight * pr * .5); } drama.draw(dt, look.view === 0); sky.heli.rig.visible = sky.heli.live && !(film.on && film.kind === 'heli' && state !== 'menu'); drawLine(); ghost.show(pack.t - lap.t0, S.ghost === 'On' && (state === 'drive' || state === 'pause') && race.phase === 'go' && !lap.done && !film.on && !duo.on, dt); for (const f of world.update) f(now); world.dome.position.copy(cam.position); world.light(car.p[0], car.p[2], dt || .02);
