@@ -39,9 +39,9 @@ const R = new T.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreferenc
 R.toneMapping = T.NoToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
 let duo = null; const lens = makeLens(R), scene = new T.Scene(), cam = new T.PerspectiveCamera(55, 1, .25, 30000);
 // Picture settings. px is the most pixels drawn in a frame, whatever the size of the window or the screen; view is how far the plants and full trees reach
-const LOOK = { Low: { px: .62e6, q: 0, view: 0, msaa: 2 }, Medium: { px: 1.15e6, q: 1, view: 1, msaa: 4 }, High: { px: 2.6e6, q: 2, view: 2, msaa: 4 } }, VIEW = [[45, 110, 9], [95, 175, 16], [130, 230, 30]];
+const LOOK = { Low: { px: .62e6, q: 0, view: 0, msaa: 2 }, Medium: { px: 1.15e6, q: 1, view: 1, msaa: 4 }, High: { px: 2.6e6, q: 2, view: 2, msaa: 4 } }, VIEW = [[45, 110, 9], [85, 120, 9], [130, 230, 30]];
 const look = { px: 0, max: 0, min: .5e6, view: 1, calm: 0, tries: 0, grew: 0 }; let pr = 1;
-function setLook() { const L = LOOK[S.picture]; look.auto = !L; look.max = L ? L.px : touch ? 1.6e6 : 2.1e6; look.px = L ? L.px : touch ? 1.6e6 : 1.35e6; look.view = L ? L.view : touch ? 1 : 2; look.top = look.view; look.calm = look.tries = look.grew = 0; lens.q = L ? L.q : 2; lens.msaa(L ? L.msaa : 4); if (world) world.lean = look.view === 0; fit(); }
+function setLook() { const L = LOOK[S.picture]; look.auto = !L; look.max = L ? L.px : touch ? 1.6e6 : 2.1e6; look.px = L ? L.px : touch ? 1.6e6 : 1.35e6; look.view = L ? L.view : touch ? 1 : 2; look.top = look.view; look.calm = look.tries = look.grew = 0; look.trial = null; lens.q = L ? L.q : 2; look.msaa = L ? L.msaa : 4; lens.msaa(look.msaa); if (world) world.lean = look.view === 0; fit(); }
 function fit() { pr = Math.min(devicePixelRatio || 1, touch ? 1.6 : 2, Math.sqrt(look.px / Math.max(1, innerWidth * innerHeight))); R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); steerHome(); if (duo?.live) duo.size(); }
 
 // ---------------------------------------------------------------- load
@@ -355,7 +355,7 @@ function headlamps(c, own = car, dt = 0) { // the four nearest cars carry light:
   for (let k = 0; k < 4; k++) { const e = L[k]?.[1]; if (!e) { HL[k * 8 + 3] = 1e-6; continue; } const m = e.car.m, w = e.car.toW(0, .10, -2.15), p = e.car.p; HL.set([p[0] + w[0], p[1] + w[1], p[2] + w[2], (950 + 350 * LK.rain) * LK.lamps, -m[2], -m[5] - .012, -m[8], e.car.in.brake > .05 ? 1 : 0], k * 8); }
   world.aim();
 }
-function sunAt(car) { v1.set(car.p[0] - car.m[2] * 20, car.p[1], car.p[2] - car.m[8] * 20); const tx = 92 / 2048 * 8; v1.set(Math.round(v1.x / tx) * tx, v1.y, Math.round(v1.z / tx) * tx); world.sun.target.position.copy(v1); world.sun.position.copy(v1).addScaledVector(SUN, 210); }
+function sunAt(car) { v1.set(car.p[0] - car.m[2] * 20, car.p[1], car.p[2] - car.m[8] * 20); const tx = world.sunStep; v1.set(Math.round(v1.x / tx) * tx, v1.y, Math.round(v1.z / tx) * tx); world.sun.target.position.copy(v1); world.sun.position.copy(v1).addScaledVector(SUN, 210); }
 function draw(dt) {
   weather(dt); if (duo.live) return drawDuo(dt);
   pose(dt); camera(dt, now); rivals.pose(cam.position, trk, dt, VIEW[look.view][2]); { const L = [[car, brakeGlow]]; for (const r of rivals.list) if (r.d < 420 && r.e.out < 2) L.push([r.e.car, r.br]); rivals.lamps(L, cam.position, innerHeight * pr * .5); } drama.draw(dt, look.view === 0); sky.heli.rig.visible = sky.heli.live && !(film.on && film.kind === 'heli' && state !== 'menu'); drawLine(); for (const f of world.update) f(now); world.dome.position.copy(cam.position); world.light(car.p[0], car.p[2], dt || .02);
@@ -373,15 +373,25 @@ const meter = (() => { // how long the graphics card itself takes, where the bro
   const gl = R.getContext(), X = gl.getExtension('EXT_disjoint_timer_query_webgl2'), M = { gpu: 0, open() { }, close() { } }; if (!X) return M; let q = null, wait = false, on = false, n = 0;
   M.open = () => { if (wait) { if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(X.GPU_DISJOINT_EXT)) { const v = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; if (v > .05 && v < 1000) M.gpu = M.gpu ? lerp(M.gpu, v, .3) : v; } wait = false; } return; } if (++n % 6) return; q ||= gl.createQuery(); gl.beginQuery(X.TIME_ELAPSED_EXT, q); on = true; };
   M.close = () => { if (on) { gl.endQuery(X.TIME_ELAPSED_EXT); on = false; wait = true; } }; return M; })();
-const runs = { f: [], j: 0, t: 0, ms: 0, js: 0 };
-function pace(raw, js) { // judge by the middle frame of each stretch, so one hitch while something loads cannot lower the picture
+const runs = { f: [], j: 0, t: 0, ms: 0, js: 0, best: 16.7, even: 0, tried: false };
+{ let was = 0; const gaps = [], tap = t => { if (was) gaps.push(t - was); was = t; if (gaps.length > 5) { const s = [...gaps].sort((a, b) => a - b)[2]; if (s > 7) runs.best = Math.min(runs.best, s); } if (!document.body.dataset.ready && gaps.length < 400) requestAnimationFrame(tap); }; requestAnimationFrame(tap); } // while the files arrive nothing is being drawn, so the screen's own pace shows
+// Auto picture aims for 90 frames a second on a screen that can show them, and 60 on one that cannot. A screen only ever shows whole refreshes, so the quickest frames give away how fast it can go even while most of them are late.
+function pace(raw, js) {
   if (raw > 1) { runs.f.length = 0; runs.t = 0; return; } runs.f.push(raw * 1000); runs.js = lerp(runs.js || js, js, .05); runs.t += raw; if (runs.t < 1.6 || runs.f.length < 8) return;
-  const ms = runs.ms = runs.f.sort((a, b) => a - b)[runs.f.length >> 1]; runs.f.length = 0; runs.t = 0; if (!look.auto) return; const g = meter.gpu, slow = ms > 20.5, cardFree = g > 0 && g < ms * .55;
+  const f = runs.f.sort((a, b) => a - b), n = f.length, keep = Math.ceil(n * .94), g = meter.gpu; let ms = 0; for (let i = 0; i < keep; i++) ms += f[i] / keep; // the few longest are left out, so one hitch while something loads cannot lower the picture
+  runs.ms = ms; if (n > 40) runs.best = Math.min(runs.best, Math.max(8.3, f[n * .1 | 0])); runs.f.length = 0; runs.t = 0; if (!look.auto) return;
+  if (look.trial) { const [px, aa] = look.trial; look.trial = null; look.px = px; look.msaa = aa; lens.msaa(aa); fit(); return; }
+  if (touch && runs.best > 13.5 && ms > 15.5 && ms < 18.5 && !runs.tried && document.body.dataset.ready && ++runs.even > 2) { runs.tried = true; look.trial = [look.px, look.msaa]; look.px = Math.min(look.px, .62e6); look.msaa = 2; lens.msaa(2); fit(); return; } // a fast phone held to every second refresh looks just like a slow screen, so lighten the picture once for a moment and see if it speeds up
+  const goal = runs.best < 13.5 ? 11.1 : 16.7, slow = ms > goal * (goal < 12 ? 1.1 : 1.22), cardFree = g > 0 && g < ms * .55;
   if (slow) { look.calm = 0; if (look.rose) { look.max = look.px / 1.15; look.rose = false; }
     if (cardFree && look.view > 0) view(look.view - 1); // the card is waiting for the rest of the computer, so fewer things to draw helps and fewer pixels would not
-    else if (!cardFree && look.px > .95e6) { look.px = Math.max(.95e6, look.px * (ms > 33 ? .62 : .78)); fit(); } else if (!cardFree && lens.q > 0) lens.q--; else if (look.view > 0) view(look.view - 1); else if (!cardFree && look.px > look.min) { look.px = Math.max(look.min, look.px * .78); fit(); } }
-  else { look.rose = false; if (ms < 18.5 && (g ? g < 9.5 : ms < 17.4) && ++look.calm >= (g ? 3 : 8)) { look.calm = 0; if (lens.q < 2 && look.px >= .9e6) { if (look.tries < 2) { look.tries++; lens.q++; } } else if (look.px < look.max * .97) { look.px = Math.min(look.max, look.px * 1.15); look.rose = true; fit(); } else if (look.view < look.top && look.grew < 2) { look.grew++; view(look.view + 1); } } }
+    else if (cardFree) return;
+    else if (look.px > .95e6) { look.px = Math.max(.95e6, Math.min(look.px, shown()) * (ms > goal * 1.9 ? .62 : .8)); fit(); }
+    else if (look.msaa > 2) { look.msaa = 2; lens.msaa(2); }
+    else if (look.px > .74e6) { look.px = .74e6; fit(); } else if (lens.q > 1) lens.q = 1; else if (look.view > 0) view(look.view - 1); else if (lens.q > 0) lens.q = 0; else if (look.px > look.min) { look.px = Math.max(look.min, look.px * .8); fit(); } }
+  else { look.rose = false; if (ms < goal * 1.05 && (!g || g < goal * .62) && ++look.calm >= (g ? 3 : 8)) { look.calm = 0; if (lens.q < 2 && look.px >= .7e6) { if (look.tries < 2) { look.tries++; lens.q++; } } else if (look.px < look.max * .97 && shown() >= look.px * .97) { look.px = Math.min(look.max, look.px * 1.15); look.rose = true; fit(); } else if (look.view < look.top && look.grew < 2) { look.grew++; view(look.view + 1); } } }
   function view(v) { look.view = v; world.lean = v === 0; }
+  function shown() { const [w, h] = lens.size(); return w * h; } // a small screen can be drawing fewer pixels than it is allowed
 }
 const report = () => { const [w, h] = lens.size(); return runs.ms ? `Last measured: ${Math.round(1000 / runs.ms)} frames a second, drawing ${w} × ${h}` + (meter.gpu ? `, graphics card ${meter.gpu.toFixed(1)} ms, game ${runs.js.toFixed(1)} ms.` : `, game ${runs.js.toFixed(1)} ms.`) : ''; };
 function frame(t) {
