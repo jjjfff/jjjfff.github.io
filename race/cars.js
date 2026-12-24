@@ -3,8 +3,8 @@ import * as T from 'three';
 import { CAR } from './physics.js';
 import { hurtable } from './damage.js';
 import { L as LK } from './look.js';
+import { PAINTS } from './front.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
-export const PAINTS = { Silver: ['#b4b8be', .88, .24], Black: ['#08080a', .3, .2], Red: ['#a80a0c', 0, .3], Blue: ['#0f3f8c', .5, .26], Green: ['#0f4a30', .45, .26], Yellow: ['#e2ac08', 0, .3], Chalk: ['#b3b1a8', 0, .32], Orange: ['#d1480a', 0, .3], White: ['#d4d4ce', 0, .28], Violet: ['#3d1a5c', .5, .26] };
 export const still = m => { // these cars keep pace with the camera, so the lens must not smear them. The mark is carried in the alpha channel
   const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a=0.;'); }; m.customProgramCacheKey = () => 'still' + m.name; return m; };
 export function makeRivals(gltf, scene, blobMat, wheelDisc, damage) {

@@ -153,13 +153,14 @@ export class Car {
       const a = pts[k], r = this.toW(...a), g = this.cp[k]; this.groundFn(this.p[0] + r[0], this.p[2] + r[2], g); let nx = 0, nz = 0, pen = 0;
       if (g.lat > g.wr) { pen = g.lat - g.wr; nx = g.tz; nz = -g.tx; } else if (-g.lat > g.wl) { pen = -g.lat - g.wl; nx = -g.tz; nz = g.tx; }
       if (g.rail && pen > 1.9) pen = 0; // already over the barrier: it is behind you now
-      if (pen > 0) { this.metal = g.rail; this.impulse(r, [nx, 0, nz], pen, .12, .22, .5); this.metal = false; }
+      if (pen > 0) { this.metal = g.rail; this.unseen = !g.seen && !(g.front && this.house(this.p[0] + r[0] - nx * (pen + 1.4), this.p[2] + r[2] - nz * (pen + 1.4))); this.impulse(r, [nx, 0, nz], pen, .12, .22, .5); this.metal = this.unseen = false; }
       const low = g.h + .015 - (this.p[1] + this.toW(a[0], -.36, a[2])[1]); if (low > 0) this.impulse(this.toW(a[0], -.36, a[2]), [g.nx, g.ny, g.nz], low, .05, .3, .25);
     }
     if (this.m[4] < .75) { const g = this.sg ||= {}; g.i = this.cg.i; // on its side or its roof: the bodywork carries the car, and grinds along
       for (const a of SHELL) { const r = this.toW(...a), x = this.p[0] + r[0], y = this.p[1] + r[1], z = this.p[2] + r[2]; if (r[1] > -.1) continue; this.groundFn(x, z, g); const low = (g.h + .01 - y) * g.ny; if (low <= 0) continue; const s = this.speed; this.impulse(r, [g.nx, g.ny, g.nz], Math.min(low, .5), .08, g.type > 1 ? .55 : .38, .35); if (s > 4 && g.type < 2) this.rub = [x, y + .03, z, s, true, g.nx, g.nz]; } }
     if (this.solid) for (const o of this.solid(this.p[0], this.p[2])) o.length > 5 ? this.block(o, pts) : this.trunk(o[0], o[1], o[2], o[3], o[4]);
   }
+  house(x, z) { return !!this.solid?.(x, z).some(o => { if (o.length < 6) return false; const a = x - o[0], b = z - o[1]; return Math.abs(o[2] * a - o[3] * b) < o[4] + .3 && Math.abs(o[3] * a + o[2] * b) < o[5] + .3; }); } // is there really a house just behind this edge?
   trunk(x, z, rad, top, tree) { // a tree, a post or the corner of a building: a circle against the outline of the car
     if (tree?.down) return; const m = this.m, dx = x - this.p[0], dz = z - this.p[2]; if (dx * dx + dz * dz > 10 || top < this.p[1]) return;
     const lx = dx * m[0] + dz * m[6], lz = dx * m[2] + dz * m[8], cx = clamp(lx, -.93, .93), cz = clamp(lz, -2.48, 1.95); let nx = cx - lx, nz = cz - lz, d = Math.hypot(nx, nz), pen, ax = cx, az = cz; if (d >= rad) return;
@@ -176,13 +177,13 @@ export class Car {
     for (const a of pts) { const r = this.toW(...a), [u, v] = loc(this.p[0] + r[0], this.p[2] + r[2]), pu = hw - Math.abs(u), pv = hd - Math.abs(v); if (pu <= 0 || pv <= 0) continue; const g = Math.sign(side ? mu : mv) || 1; this.impulse(r, side ? [c * g, 0, -s * g] : [s * g, 0, c * g], Math.min(.8, side ? hw - u * g : hd - v * g), .10, .25, .5); }
     for (const a of [-hw, hw]) for (const b of [-hd, hd]) this.trunk(x + c * a + s * b, z - s * a + c * b, .04, top);
   }
-  impulse(r, n, pen, e, mu, corr) {
+  impulse(r, n, pen, e, mu, corr) { // push, below: how fast the whole car is going into it, whatever a spin adds at the corner
     const c = CAR, ow = this.toW(...this.o), v = this.v, X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], iI = a => { const b = this.toB(...a); return this.toW(b[0] / c.I[0], b[1] / c.I[1], b[2] / c.I[2]); };
-    const wr = X(ow, r), cv = [v[0] + wr[0], v[1] + wr[1], v[2] + wr[2]], vn = dot(cv, n); for (let k = 0; k < 3; k++) this.p[k] += n[k] * pen * corr; if (vn >= 0) return;
+    const wr = X(ow, r), cv = [v[0] + wr[0], v[1] + wr[1], v[2] + wr[2]], vn = dot(cv, n), push = Math.max(0, -dot(v, n)); for (let k = 0; k < 3; k++) this.p[k] += n[k] * pen * corr; if (vn >= 0) return;
     const apply = (d, j) => { for (let k = 0; k < 3; k++) v[k] += d[k] * j / c.mass; const t = X(r, d.map(x => x * j)), b = this.toB(...t); for (let k = 0; k < 3; k++) this.o[k] += b[k] / c.I[k]; };
     const den = d => 1 / c.mass + dot(X(iI(X(r, d)), r), d), j = -(1 + e) * vn / den(n); apply(n, j); const t = cv.map((x, k) => x - n[k] * vn), tl = Math.hypot(...t); if (tl > .05) { const d = t.map(x => -x / tl); apply(d, Math.min(mu * j, tl / den(d))); }
     if (this.blows && corr === .5 && this.blows.length < 12 && (vn < -1.6 || tl > 5 && Math.random() < .05)) this.blows.push([r.slice(), n.slice(), Math.max(-vn, 1)]);
     if (corr === .5 && (tl > 4 || vn < -2)) this.rub = [this.p[0] + r[0], this.p[1] + r[1], this.p[2] + r[2], Math.max(tl, -vn * 2), this.metal, n[0], n[2]];
-    this.hit = Math.max(this.hit, -vn); this.crash = Math.max(this.crash, corr === .5 ? -vn : -vn * .7); this.scrape = Math.max(this.scrape, tl);
+    this.hit = Math.max(this.hit, -vn); if (!this.unseen) this.crash = Math.max(this.crash, Math.min(-vn, push + 3) * (corr === .5 ? 1 : .7)); this.scrape = Math.max(this.scrape, tl);
   }
 }

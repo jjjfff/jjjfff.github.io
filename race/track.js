@@ -11,7 +11,7 @@ const STEEL = [[2416, 2526, -1]];
 const EDGE = HALF + .12, RISE = 12, OPEN = 24; // the verge meets the surveyed hillside RISE metres out; open moor can be driven to OPEN
 
 // what each course has besides its road. The first loop's is here, the other courses carry theirs in their data
-const LOOP = { open: false, fork: true, low: LOW, arch: 'MOORLAND LOOP', paint: [-6500, 200, 1.15, 3584, 3072, 1792, 1536], bunting: [3672, 3925], bales: BALES, steel: STEEL };
+const LOOP = { open: false, fork: true, low: LOW, arch: 'PEAK DRIFT', paint: [-6500, 200, 1.15, 3584, 3072, 1792, 1536], bunting: [3672, 3925], bales: BALES, steel: STEEL };
 export function makeTrack({ D, near }) {
   const C = { ...LOOP, ...(D.course && { bales: [], steel: [], fork: false, low: 0 }), ...D.course }, open1 = C.open; // on an open road an index stops at either end instead of wrapping round
   const n = D.n, ds = D.ds, ix = open1 ? i => i < 0 ? 0 : i > n - 1 ? n - 1 : i : i => (i %= n) < 0 ? i + n : i, X = Float64Array.from(D.x), Z = Float64Array.from(D.z), Y = Float64Array.from(D.y);
@@ -68,7 +68,7 @@ export function makeTrack({ D, near }) {
       let i0 = 0; while (on[i0]) i0++; for (let k = 0; k < n; k++) { const i = ix(i0 + k); if (!on[i]) continue; let l = 0; while (on[ix(i + l)]) l++; if (l > 8) for (let j = 0; j < l; j++) { const e = Math.min(j, l - 1 - j), u = ix(i + j); ty[u] = 6; W[u] = HALF + 1.15 + (e < 5 ? (5 - e) ** 2 * .07 : 0); } k += l; } } }
   T.ground = (x, z, o) => { // o.i is the starting guess and is updated
     const { i, t, lat, tx, tz } = where(x, z, o.i | 0), rx = -tz, rz = tx, bk = l2(B, i, t), g = l2(G, i, t), a = Math.abs(lat), h = hAt(i, t, lat, x, z); let ds_ = g, dl;
-    o.i = i; o.t = t; o.s = (i + t) * ds; o.lat = lat; o.tx = tx; o.tz = tz; o.h = h; o.wl = l2(WL, i, t); o.wr = l2(WR, i, t); o.rail = (lat < 0 ? tl : tr)[i] === 6;
+    o.i = i; o.t = t; o.s = (i + t) * ds; o.lat = lat; o.tx = tx; o.tz = tz; o.h = h; o.wl = l2(WL, i, t); o.wr = l2(WR, i, t); { const A = lat < 0 ? tl : tr, a = A[i], b = A[i + 1 === n ? 0 : i + 1]; o.rail = a === 6; o.front = a === 4 || b === 4; o.seen = a > 0 && b > 0 && !o.front; } // seen: there is a wall, hedge, fence, bales or rail to look at, not just the edge of where a car may go
     if (a <= EDGE) { dl = -bk - .024 * lat / HALF; o.type = 0; o.mu = 1; o.roll = .0115; }
     else { const e = .4, c = hAt(i, t, lat + e, x + rx * e, z + rz * e), d = hAt(i, t, lat - e, x - rx * e, z - rz * e); dl = (c - d) / (2 * e); const w = smooth(.7, RI[i], a - EDGE); if (w > 0) ds_ = g * (1 - w) + w * (land(x + tx, z + tz) - land(x - tx, z - tz)) / 2; o.type = 2; o.mu = .55; o.roll = .05 + .10 * smooth(EDGE + 1, OPEN * .7, a); }
     const ry = dl, nx = ry * tz - rz * ds_, ny = rz * tx - rx * tz, nz = rx * ds_ - ry * tx, L = Math.hypot(nx, ny, nz); o.nx = nx / L; o.ny = ny / L; o.nz = nz / L; return o;
