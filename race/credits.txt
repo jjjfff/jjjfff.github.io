@@ -23,3 +23,10 @@ SOFTWARE.
 Leaf and bark photographs in leaves.webp and tiles.webp come from EZ-Tree under the licence above.
 Rock, ground, bark and sky photographs come from Poly Haven, CC0.
 Driver: body from the MakeHuman base mesh and shapes, CC0. https://static.makehumancommunity.org
+
+Sounds in sounds/clips.mp3 were cut, looped and equalised from recordings on Freesound:
+Engine: "porsche002.wav" by djbono, https://freesound.org/people/djbono/sounds/18774/ Sampling Plus 1.0, https://creativecommons.org/licenses/sampling+/1.0/
+Tyres: "Chrysler LHS tire squeal 03" by audible-edge, https://freesound.org/people/audible-edge/sounds/71738/ CC0.
+Gravel: "gravel drive.wav" by cognito perceptu, https://freesound.org/people/cognito%20perceptu/sounds/97605/ CC0.
+Crash: "Car Crash" by squareal, https://freesound.org/people/squareal/sounds/237375/ CC0.
+Falling tree: "A Tree Falling Down.wav" by ecfike, https://freesound.org/people/ecfike/sounds/139952/ CC0.
