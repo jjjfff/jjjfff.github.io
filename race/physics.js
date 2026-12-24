@@ -21,7 +21,7 @@ export const CAR = {
   esc: [2800, 1.0], lock: [1.12, .118], help: 1.05, under: .0022, // what the stability control and the steering help expect of it
   body: [-2.48, 1.95], sill: -.36, pts: [[-.88, -.0, -2.35], [.88, 0, -2.35], [-.93, 0, 1.75], [.93, 0, 1.75], [0, 0, -2.52], [0, 0, 1.95]], touch: [-1.42, -.2, 1.02],
   lamps: [[-.68, .22, -2.12], [.68, .22, -2.12], [-.60, .30, 1.80], [.60, .30, 1.80]], beam: [.10, -2.15], tall: [-.43, 1.1], // lamps, headlamp beam, and the height of the body for the lens
-  dial: { max: 8000, red: 7500, hot: 7000 }, hum: [600, 1], pace: 1, match: null,
+  dial: { max: 8000, red: 7500, hot: 7000 }, hum: [600, 1], pace: 1, eye: [0, 0, 0],
   // the outline above the sills, measured from the model: roof, windscreen and window tops, bonnet, tail and flanks. It only matters once the car has tipped over
   shell: [[.52, .81, -.35], [.52, .80, .2], [.70, .66, -.3], [.62, .60, .6], [.55, .60, 1.0], [.70, .40, 1.55], [.45, .33, 1.95], [.88, .39, 1.0], [.90, .39, -.4], [.80, .37, -1.6], [.85, .30, -2.0], [.62, .24, -2.35], [.93, -.05, -1.3], [.93, -.05, 1.35], [.93, -.30, -1.3], [.93, -.30, 1.35]].flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])
 };
@@ -46,7 +46,7 @@ export const TOR = {
   body: [-1.98, 2.34], sill: -.47, pts: [[-.84, 0, -1.80], [.84, 0, -1.80], [-.88, 0, 2.10], [.88, 0, 2.10], [0, 0, -2.0], [0, 0, 2.36]], touch: [-1.02, .18, 1.38],
   lamps: [[-.70, .24, -1.62], [.70, .24, -1.62], [-.66, .33, 2.13], [.66, .33, 2.13]], beam: [.22, -1.75], tall: [-.60, 1.25],
   dial: { max: 5000, red: 4600, hot: 4300 }, hum: [560, .74], // four cylinders fire less often than six
-  pace: .74, match: [.45, .84], // the grip the speed guide allows for, and how much engine and grip the sports cars are held to when they race against it
+  pace: .74, eye: [.95, 1.15, .35], // the grip the speed guide allows for; how much higher the camera sits behind it, far and near, and how much higher it looks
   shell: [[.52, 1.14, -.2], [.52, 1.14, 1.2], [.50, .96, .0], [.52, .95, 1.75], [.68, .62, .2], [.72, .60, 1.6], [.60, .48, -.75], [.70, .40, -1.5], [.80, .42, 2.0], [.62, .10, 2.3], [.72, .10, -1.85], [.90, .10, -1.1], [.90, .10, 1.5], [.90, -.36, -1.1], [.90, -.36, 1.5]].flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])
 };
 // How wet the road is, 0 dry to 1 streaming. Damp costs a little grip, rain about a quarter, and more at high speed as the tyres start to ride up on the water. Wet grass is worse still.

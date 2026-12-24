@@ -41,7 +41,7 @@ export function makeDrama({ fire, sky, pack, rivals, audio, film, car, cam, lap,
       if (q === 'well' && D.fall) D.fall.t = 1e9; }
     if (D.second > 0 && (D.second -= dt) <= 0) { const p = h.p; fire.boom([p[0] + 1.5, p[1] + .6, p[2] - 1], 1.1, [0, 0, 0], true, D.pyre); }
     if (D.back > 0 && (D.back -= dt) <= 0 && film.on && !lap.done) { film.look = { kind: 'duel', o: { len: 4.5 } }; film.next(); }
-    exhaust(car, 0); rub(car, true, dt); for (const r of rivals.list) { if (r.d < 90 && !r.e.out) exhaust(r.e.car, r.d); rub(r.e.car, r.d < 110, dt); }
+    exhaust(car, 0); rub(car, true, dt); for (const r of rivals().list) { if (r.d < 90 && !r.e.out) exhaust(r.e.car, r.d); rub(r.e.car, r.d < 110, dt); }
     car.wh.forEach((w, i) => { const p = w.brk * Math.abs(w.w); heat[i] = clamp(heat[i] + (p / 640000 - heat[i] * (.10 + car.speed * .006)) * dt, 0, 1); });
     fire.step(dt, cam.position);
   };
