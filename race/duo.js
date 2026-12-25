@@ -6,7 +6,7 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b
 const KEYS = [{ l: ['KeyA'], r: ['KeyD'], up: ['KeyW'], dn: ['KeyS'], hand: ['Space'] }, { l: ['ArrowLeft'], r: ['ArrowRight'], up: ['ArrowUp'], dn: ['ArrowDown'], hand: ['ControlRight', 'ShiftRight'] }];
 const SPAN = 62, IDLE = 6, BLEND = 2.2;
 
-export function makeDuo({ crash, pack, trk, race, S, touch, tint, fmt, nth, say1, takeOver, rescue1, inp, tch }) {
+export function makeDuo({ crash, pack, trk, race, S, thumbs, tint, fmt, nth, say1, takeOver, rescue1, inp, tch }) {
   const D = { on: false, live: false, cams: [0, 1].map(() => new T.PerspectiveCamera(55, 1, .2, 30000)), e: null, layout: 'side' }, el = document.createElement('div'); el.id = 'duo'; el.hidden = true;
   const mk = (tag, cls, up, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; up.append(e); return e; };
   // everything one player owns. The first player's controls feed the same record as in a one player race
@@ -78,6 +78,6 @@ export function makeDuo({ crash, pack, trk, race, S, touch, tint, fmt, nth, say1
       W[2].lastChild.textContent = fmt(e.done || Math.max(0, pack.t - (pack.laps > 1 ? p.lap0 : 0))); if (k !== p.k && (!p.kT || performance.now() - p.kT > 180 || p.k === '')) { p.k = k; p.kT = performance.now(); W[0].firstChild.style.background = tint(e); W[0].lastChild.textContent = e.name; W[1].firstChild.textContent = e.pos; W[2].firstChild.textContent = trk.open ? (Math.max(0, pack.goal() - Math.max(0, e.prog)) / 1000).toFixed(1) + ' km to go' : 'Lap ' + Math.min(pack.laps, Math.max(0, Math.floor(e.prog / trk.L)) + 1) + '/' + pack.laps; W[3].textContent = gap; }
       const X = c.c.dial, a0 = 2.4435, sw = 4.5379, ang = r => a0 + sw * r / X.max; g.setTransform(p.ds, 0, 0, p.ds, 0, 0); g.clearRect(0, 0, 100, 100); g.fillStyle = '#14171ab8'; g.beginPath(); g.arc(50, 50, 49, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = '#ffffff2e'; g.beginPath(); g.arc(50, 50, 43, a0, ang(X.max)); g.stroke(); g.strokeStyle = '#e0202b'; g.beginPath(); g.arc(50, 50, 43, ang(X.red), ang(X.max)); g.stroke(); g.strokeStyle = c.rpm > X.hot ? '#ff4a3d' : '#f6f5f1'; g.beginPath(); g.arc(50, 50, 43, a0, ang(clamp(c.rpm, 0, X.max))); g.stroke();
       g.fillStyle = '#f6f5f1'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = '700 31px Saira,Arial,sans-serif'; g.fillText(Math.round(Math.abs(c.vf) * 3.6), 50, 57); g.font = '500 10px Saira,Arial,sans-serif'; g.fillText('km/h', 50, 69); g.font = '700 17px Saira,Arial,sans-serif'; g.fillText(c.gear < 0 ? 'R' : c.gear, 50, 90);
-      if (touch) { p.st.firstChild.lastChild.style.transform = `translateX(${(p.t.steer !== null ? p.i.sx : 0) * 48}px)`; p.pd.children[0].firstChild.style.height = p.i.brake * 100 + '%'; p.pd.children[1].firstChild.style.height = p.i.gas * 100 + '%'; } } };
+      if (thumbs()) { p.st.firstChild.lastChild.style.transform = `translateX(${(p.t.steer !== null ? p.i.sx : 0) * 48}px)`; p.pd.children[0].firstChild.style.height = p.i.brake * 100 + '%'; p.pd.children[1].firstChild.style.height = p.i.gas * 100 + '%'; } } };
   void say1; void takeOver; return D;
 }

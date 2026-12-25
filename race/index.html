@@ -48,7 +48,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #brake{width:84px;height:96px}#gas{width:74px;height:138px}
 #shift{position:absolute;right:14px;bottom:182px;display:flex;gap:12px;pointer-events:auto}
 #shift button{width:78px;height:52px;font-size:26px;border:2px solid #ffffff66}
-#hand{position:absolute;right:200px;bottom:18px;width:60px;height:60px;border-radius:50%;pointer-events:auto;font-size:13px;padding:0;border:2px solid #ffffff66;line-height:1.1}
+#hand{position:absolute;z-index:1;right:200px;bottom:18px;width:60px;height:60px;border-radius:50%;pointer-events:auto;font-size:13px;padding:0;border:2px solid #ffffff66;line-height:1.1}
 #menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:18px 20px;background:linear-gradient(#14171a66,#14171a00 30%,#14171a00 45%,#14171ae0);overflow-y:auto;touch-action:pan-y}
 
 
@@ -63,8 +63,9 @@ fieldset{border:0;margin:0;padding:0}legend{padding:0;margin-bottom:5px;font-siz
 
 
 body.touch #dial{left:236px;bottom:14px;width:122px;height:122px;transform:none}body.touch #aids{left:236px;bottom:142px;transform:none;gap:4px}
-@media(orientation:portrait){body.touch #dial{left:50%;bottom:190px;width:136px;height:136px;transform:translateX(-50%)}body.touch #aids{left:50%;bottom:332px;transform:translateX(-50%)}#steer{height:46%;width:54%}#shift{bottom:200px}#hand{right:auto;left:50%;margin-left:-30px;bottom:30px}#menu{padding-bottom:22px}#hand{display:none}}
+@media(orientation:portrait){body.touch #dial{left:50%;bottom:190px;width:136px;height:136px;transform:translateX(-50%)}body.touch #aids{left:50%;bottom:332px;transform:translateX(-50%)}#steer{height:46%;width:54%}#shift{bottom:200px}#menu{padding-bottom:22px}}
 @media(max-height:430px){#best{font-size:13px}#laps{font-size:13px;margin-top:5px}#map{width:112px;height:102px}#pos b{font-size:46px}#pos span{font-size:20px}#info{font-size:15px;margin-top:5px;gap:10px}#tower{margin-top:6px;width:146px;font-size:13px}#tower li{height:20px}#res{font-size:14px;margin-top:6px}#res td{height:20px;padding-top:0;padding-bottom:0}#lights i{width:28px;height:28px}#lights{gap:9px;padding:9px 12px}#menu{padding:12px 18px}.seg button{padding:0 10px}#gas{height:124px}#shift{bottom:164px}}
+@media(min-width:1000px) and (min-height:500px) and (orientation:landscape){body.touch #dial{left:auto;right:280px;bottom:16px;width:150px;height:150px}body.touch #aids{left:auto;right:280px;bottom:172px;width:150px;justify-content:center}}
 #film{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;background:radial-gradient(ellipse at center,#0000 62%,#0005 120%)}.film #film{opacity:1}
 #film i{position:absolute;left:0;right:0;height:var(--bar);background:#000;transition:transform .6s}#film i:first-child{top:0;transform:translateY(-100%)}#film i:last-child{bottom:0;transform:translateY(100%)}.film #film i{transform:none}
 :root{--bar:max(7vh,calc((100vh - 100vw/2.39)/2))}@media(orientation:portrait){:root{--bar:11vh}}@media(max-height:430px){:root{--bar:max(4vh,calc((100vh - 100vw/2.39)/2))}}
@@ -76,7 +77,7 @@ body.touch #dial{left:236px;bottom:14px;width:122px;height:122px;transform:none}
 /* held upright: place, lap and time in one small corner, three cars in the order, everything else out of the way of the road */
 @media(orientation:portrait) and (max-width:600px){#lap{left:10px;top:10px}#pos b{font-size:38px}#pos span{font-size:17px}#info{font-size:14px;gap:9px;margin-top:4px}#best{font-size:12px}#laps{font-size:14px}#tower{width:118px;margin-top:6px;font-size:12px;pointer-events:auto}#tower li{height:18px;gap:5px;padding:0 6px}#tower i{width:7px;height:10px}#tower em{width:9px}#tools{right:8px;top:8px;gap:4px}#tools button{width:44px;height:44px}#tools svg{width:21px;height:21px}#map{top:58px;right:10px;width:92px;height:84px}
 body.touch #dial{left:auto;right:12px;bottom:192px;width:104px;height:104px;transform:none}body.touch #aids{left:auto;right:12px;bottom:300px;width:104px;justify-content:center;transform:none;font-size:11px;gap:3px}#aids span{padding:0 5px}#msg{top:25%;font-size:23px}#lights{top:19%;gap:8px;padding:9px 12px}#lights i{width:30px;height:30px}#shift{bottom:192px;right:126px;flex-direction:column-reverse}#shift button{width:56px;height:46px}
-#gas{height:146px;width:78px}#brake{height:104px;width:80px}#pedals{gap:10px;right:12px}#track{width:176px}
+#gas{height:146px;width:78px}#brake{height:104px;width:80px}#pedals{gap:10px;right:12px}#hand{right:112px;bottom:130px;width:56px;height:56px}#track{width:176px}
 #menu{padding:16px 16px 20px}.seg button{padding:0 11px;font-size:14px}#credit{font-size:10px}}
 @media(max-height:430px){#credit{font-size:11px}}
 /* two players: a half each. In face to face the far half is turned round */
