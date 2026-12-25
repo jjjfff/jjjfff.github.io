@@ -6,7 +6,7 @@ import { makeLandmarks } from './places.js';
 import { makeEvent } from './event.js';
 import { makeTrees } from './trees.js';
 import { makePosts } from './posts.js';
-import { L, LK, LKU, SUND, HL, BEAM, share, mix, XMAS } from './look.js';
+import { L, LK, LKU, SUND, HL, BEAM, share, mix, XMAS, GROUND } from './look.js';
 import { makeYule } from './yule.js';
 import { makeWeather } from './weather.js';
 import { drawRoads, gardener, NETROAD } from './junctions.js';
@@ -149,7 +149,7 @@ export function makeSolids(list) {
 }
 
 export async function makeWorld(R, scene, trk, step, land) {
-  farPlace(trk.C.far); const before = new Set(scene.children), SNOW = XMAS.on;
+  farPlace(trk.C.far); const before = new Set(scene.children), SNOW = GROUND.snow;
   const { n, ds, X, Z, TX, TZ, WL, WR, K } = trk, NET = !!trk.net, s0 = NET ? 9e6 : trk.s0, s1 = NET ? 1e7 : trk.s1, { D, near, far } = land, noise = noiseTex(), W = { update: [] }, H = trk.H; W.H = H;
   // how far a spot is from the edge of the tarmac, below nothing when it is on the road
   const beside = (x, z) => { const q = trk.near(x, z); return q < 0 ? 99 : Math.abs(trk.where(x, z, q).lat) - HALF; };
@@ -398,7 +398,7 @@ export async function makeWorld(R, scene, trk, step, land) {
     const post = mergeGeometries([c(.085, .085, 1.1, 0, .35, 0), c(.085, .05, .1, 0, .95, 0), c(.05, .036, 4.2, 0, 2.9, 0), arm, new T.BoxGeometry(.52, .09, .20).translate(1.3, 5.68, 0)]), head = new T.BoxGeometry(.40, .03, .15).translate(1.3, 5.62, 0), lit = W.lampM = new T.MeshBasicMaterial({ color: '#000' });
     const poles = inst(scene, post, new T.MeshLambertMaterial({ color: '#2b302e' }), L, turn, true, 420, true), heads = inst(scene, head, lit, L, turn, false, 420, true);
     W.posts = makePosts({ scene, H, solid: (x, z) => W.solid(x, z), list: W.lampPosts, poles, heads, pool: W.pool }); W.posts.onDrop = id => W.yule?.drop(id); W.posts.onStand = () => W.yule?.mend(); }
-  if (SNOW) makeYule({ scene, trk, H, W, homes: W.homes, solids });
+  if (XMAS.on) makeYule({ scene, trk, H, W, homes: W.homes, solids });
   W.solid = makeSolids([...solids, ...W.lampPosts.map((p, i) => [p.x, p.z, .09, H(p.x, p.z) + 5, W.posts.all[i]]), ...posts2, ...D.trees.map(([x, z, k, s], id) => [x, z, [.34, .22, .13, .20][k] * s, H(x, z) + 4, W.trees.all[id]])]);
   await step(.97);
 

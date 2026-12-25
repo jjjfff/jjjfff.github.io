@@ -1,8 +1,8 @@
-// Tyre tracks pressed into the snow by both cars. All of them are one ring of flat pieces in a single drawing: a wheel adds a piece every half metre or so,
+// Tyre tracks pressed into the snow by the cars. All of them are one ring of flat pieces in a single drawing: a wheel adds a piece every half metre or so,
 // only that piece is sent to the graphics card, and the oldest are written over. So a long run costs no more than a short one.
 import * as T from 'three';
-const clamp = (x, a, b) => x < a ? a : x > b ? b : x, N = 6400;
-export function makeTracks(scene) {
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+export function makeTracks(scene, N = 6400) { // N: how many pieces, 16000 at most
   const X = { made: 0 }, pos = new Float32Array(N * 12), dat = new Float32Array(N * 16), idx = new Uint16Array(N * 6), last = new Map(), head = { value: 0 }, from = { value: 0 }; for (let i = 0; i < N; i++) idx.set([0, 1, 2, 1, 3, 2].map(k => i * 4 + k), i * 6);
   const g = new T.BufferGeometry(), P = new T.BufferAttribute(pos, 3).setUsage(T.DynamicDrawUsage), D = new T.BufferAttribute(dat, 4).setUsage(T.DynamicDrawUsage); g.setIndex(new T.BufferAttribute(idx, 1)); g.setAttribute('position', P); g.setAttribute('d', D); g.setDrawRange(0, 0); // d: across the tyre, along the road, how deep, and the number of the piece
   // it doubles or halves what is already there: below one half presses the snow down into shadow, above it is the little ridge pushed up at each side. Bare road, being dark, hardly changes
