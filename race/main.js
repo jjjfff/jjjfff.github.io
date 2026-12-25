@@ -5,7 +5,7 @@ import { makeTrack, reverse, pacing, HALF } from './track.js';
 import { Car, CAR, TOR, ROAD, wetGrip } from './physics.js';
 import { steerFor } from './driver.js';
 import { makePack, LEVELS } from './pack.js';
-import { makeRivals } from './cars.js';
+import { makeRivals, keep } from './cars.js';
 import { front, store, next, PAINTS, CARS } from './front.js';
 import { COURSES } from './courses.js';
 import { makeShowroom } from './showroom.js';
@@ -94,7 +94,7 @@ async function wear(k) { // change cars. Only ever before a race, from the first
   const [glb, rg] = await Promise.all([carGlb(k), rivalGlb(XMAS.on ? 'Sport' : k)]), r = RIDES[k]; if (S.car !== k || worn?.k === k) return; if (worn) rig.remove(worn.model); const w = worn = closet[k] || outfit(k, glb); w.rg = rg; ({ parts, mats, model, cluster, blur } = w); rig.add(model); man.near.position.set(...r.seat); model.add(man.near); if (!damage) return; // the rest is finished off by load()
   finish(); if (setRoute.k !== undefined) wetRoad(true); toGrid(); applyOpts(); R.compile(scene, cam); redraw = true;
 }
-function finish() { const w = worn; car.fit(w.c); pack.fit(XMAS.on ? CAR : w.c); field(w); hurtMine(w); xmas?.wear(w); drama.wear(w); ghost.wear(w); }
+function finish() { const w = worn; car.fit(w.c); pack.fit(XMAS.on ? CAR : w.c); field(w); hurtMine(w); xmas?.wear(w); drama.wear(w); ghost.wear(w); model.traverse(o => { if (o.material) keep(o.material); }); } // keep: the lens must not smear your own car
 function field(w) { // the seven others, in the same kind of car as yours
   if (XMAS.on) { if (rivals) return; w = { rg: w.rg, blur: w.blur, c: CAR, r: RIDES.Sport }; } if (rivals && rivals !== w.rivals) rivals.show(false); if (!w.rivals) { rivals = w.rivals = makeRivals(w.rg, scene, { geo: fx.blob.geometry, mat: fx.blob.material }, w.blur, damage, w.c, w.r); for (const e of pack.cars) rivals.add(e); } rivals = w.rivals; rivals.show(true); if (XMAS.on) xmas.dress(rivals.list[0]);
 }
@@ -143,7 +143,7 @@ function hurtMine(w) {
   if (w.hurt) { damage.wear(w.hurt); return; } const table = makeHurt.table; model.updateMatrixWorld(true); const inv = new T.Matrix4().copy(model.matrixWorld).invert(), skin = [], u = {};
   model.traverse(o => { if (!o.isMesh || !w.r.skin.test(o.name)) return; const key = w.r.key + o.material.name; if (!table[key]) return; const glass = /glass|lens/i.test(o.material.name); skin.push({ mesh: { get geometry() { return o.geometry; }, set geometry(g) { o.geometry = g; }, matrix: new T.Matrix4().multiplyMatrices(inv, o.matrixWorld), material: o.material, renderOrder: o.renderOrder, receiveShadow: o.receiveShadow }, key, soft: glass ? .35 : 1 }); });
   hurtable(mats.Paint, 'paint', u); for (const k in mats) if (/ glass$|lens$/i.test(k)) hurtable(mats[k], 'glass'); else if (/LED white|Light bar|Reflector/.test(k)) hurtable(mats[k], 'lamp'); else if (/Black gloss|Black satin/.test(k)) hurtable(mats[k], 'plain');
-  damage.prime(w.hurt = damage.add(car, model, skin, { u })); damage.wear(w.hurt);
+  damage.prime(w.hurt = damage.add(car, model, skin, { u, still: keep })); damage.wear(w.hurt);
 }
 // The first loop, the one-way course and the long loop are separate worlds, and a phone only has room for one, so changing between them loads the game again
 const again = go => { store.set('set', S); location.hash = new URLSearchParams({ route: S.route, players: S.players, go, mode: front.mode }); location.reload(); return true; }, thaw = () => !XMAS.on && (S.weather === 'Snow') !== GROUND.snow, elsewhere = go => (fileFor() !== HERE || thaw()) && again(go); // thaw: snow has been chosen or given up, and the country has to be built again for that
@@ -377,7 +377,7 @@ function makeWheelBlur() {
   for (const k of ['FL', 'FR', 'RL', 'RR']) { const n = parts['wheel' + k], b = reach('wheel' + k), left = k[1] === 'L', d = new T.Mesh(new T.CircleGeometry(b.max.y, 48), mat.clone()); d.position.z = left ? b.max.z - .012 : b.min.z + .012; if (!left) d.rotation.y = Math.PI; d.renderOrder = 1; n.add(d); blur.discs.push(d); const own = []; for (const o of n.children.filter(o => o !== d && isSpoke(o))) { o.material = o.material.clone(); own.push(o); } blur.spokes.push(own); }
 }
 function spinWheels() {
-  car.wh.forEach((w, i) => { const d = w.ang - blur.last[i]; blur.last[i] = w.ang; blur.ang[i] = (blur.ang[i] + clamp(d, -.36, .36)) % 6.28319; const k = clamp((Math.abs(w.w * w.R) - 7) / 12, 0, 1), m = blur.discs[i]; m.visible = k > .01; m.material.opacity = k * .88; for (const o of blur.spokes[i]) { const f = 1 - k * .72; if (o.material.transparent !== f < 1) { o.material.transparent = f < 1; o.material.needsUpdate = true; } o.material.opacity = f; } });
+  car.wh.forEach((w, i) => { const d = w.ang - blur.last[i]; blur.last[i] = w.ang; blur.ang[i] = (blur.ang[i] + clamp(d, -.36, .36)) % 6.28319; const k = clamp((Math.abs(w.w * w.R) - 7) / 12, 0, 1), m = blur.discs[i]; m.visible = k > .01; m.material.opacity = k * .88; for (const o of blur.spokes[i]) { const f = 1 - k * .72; if (o.material.transparent !== f < 1) { o.material.transparent = f < 1; keep(o.material); o.material.needsUpdate = true; } o.material.opacity = f; } });
 }
 function pose(dt) {
   spinWheels(); if (parts.under) { const c = car.toB(cam.position.x - car.p[0], cam.position.y - car.p[1], cam.position.z - car.p[2]); parts.under.visible = c[1] + car.c.cg < .45; } // only drawn when the camera can see under the car
@@ -491,7 +491,7 @@ function drawDuo(dt) { // the same scene twice, once from behind each player's c
   for (const n of [0, 1]) { const q = duo.pane(n, W, H), c = other[1 - n], v = duo.cams[n]; v.aspect = q.w / q.h; duo.look(n, dt, now, S.cam === 1, !n && inp.keys.KeyB);
     rivals.pose(v.position, trk, n ? 0 : dt, VIEW[near][2]); if (!n) quiet = rivals.list.filter(r => r.e !== duo.e && r.e.out < 2).sort((a, b) => a.d - b.d)[0]; const L = [[car, brakeGlow]]; for (const r of rivals.list) if (r.d < 420 && r.e.out < 2) L.push([r.e.car, r.br]); rivals.lamps(L, v.position, q.h * .5); fx.puff.material.uniforms.h.value = q.h * .5;
     ghost.rig.visible = false; fire.draw(v); arms.draw(v, n ? duo.e : pack.me); sky.heli.rig.visible = sky.heli.live; moments.draw(v, q.h, near > 0); drifts?.plume.draw(q.h * .5); if (wild) { v.updateMatrixWorld(); wild.draw(v); } drawLine(c, !!(n ? duo.e.done : lap.over)); headlamps(v.position, c, n ? 0 : dt); world.weather.draw(v, n ? 0 : dt, pack.all, q.h); world.dome.position.copy(v.position); world.light(c.p[0], c.p[2], dt || .02, duo.P[n].eye); sunAt(c); world.cull(v.position, VIEW[near][0], VIEW[near][1]);
-    lens.render(scene, v, c, { foc: 9, apt: 0, blur: 1, film: .35, ex: G.ex || LK.ex * (1 + ((world.eye || 1) - 1) * clamp((LK.sunI - 2) / 3, 0, 1)) }, dt || 1 / 60, q, other[n]); }
+    lens.render(scene, v, c, { foc: 9, apt: 0, blur: 1, film: .35, ex: G.ex || LK.ex * (1 + ((world.eye || 1) - 1) * clamp((LK.sunI - 2) / 3, 0, 1)) }, dt || 1 / 60, q, other[n], !dt); }
   duo.hud(dt); audio.update(car, false); audio.rivals([[duo.e.car, 5.5, duo.layout === 'side' ? .7 : 0, 0], ...(quiet ? [[quiet.e.car, quiet.d, 0, 0]] : [])]); { const p = sky.heli.p; audio.heli(sky.heli.live && sky.heli.mode !== 'wreck' ? Math.hypot(p[0] - car.p[0], p[1] - car.p[1], p[2] - car.p[2]) : 1e9, 0, sky.heli.mode === 'spin' ? 1 : 0); } hearMoment();
 }
 const weatherNow = () => { if (GROUND.snow) return 'Snow'; if (S.weather !== 'Snow') weatherNow.was = S.weather; return weatherNow.was || 'Clear'; }; // Snow chosen or given up in the middle of a race waits for the next one
@@ -516,7 +516,7 @@ function draw(dt) {
   if (S.cam === 3 || state === 'menu') { if (cluster.rev || now - cluster.t > .06) { cluster.t = now; drawCluster(); } }
   if (state === 'drive' && !film.on) dash(); audio.update(car, S.cam === 3 && !film.on); hear(); if (film.cut) { film.cut = false; lens.cut(); }
   const show = film.on || state === 'menu', d = Math.hypot(cam.position.x - car.p[0], cam.position.y - car.p[1], cam.position.z - car.p[2]);
-  lens.render(scene, cam, car, { foc: show ? Math.max(1.2, d - (d < 9 ? 1.1 : 0)) : 9, apt: (show || G.free) && film.kind !== 'swoop' ? (S.cam === 9 ? 0 : .0032) : 0, blur: state !== 'menu' && (S.cam !== 3 || film.on) ? 1 : 0, film: show ? 1 : .35, ex: G.ex || LK.ex * (1 + ((world.eye || 1) - 1) * clamp((LK.sunI - 2) / 3, 0, 1)) }, dt || 1 / 60);
+  lens.render(scene, cam, car, { foc: show ? Math.max(1.2, d - (d < 9 ? 1.1 : 0)) : 9, apt: (show || G.free) && film.kind !== 'swoop' ? (S.cam === 9 ? 0 : .0032) : 0, blur: state !== 'menu' && (S.cam !== 3 || film.on) ? 1 : 0, film: show ? 1 : .35, ex: G.ex || LK.ex * (1 + ((world.eye || 1) - 1) * clamp((LK.sunI - 2) / 3, 0, 1)) }, dt || 1 / 60, null, null, !dt);
 }
 function hear() { // the two nearest rivals, placed left or right of the camera
   if (xmas) { const [d, pan] = ear(pack.cars[0].car.p); audio.carol(d, pan, state === 'drive'); } const e = cam.matrixWorld.elements, L = rivals.list.filter(r => r.e.out < 2).map(r => [r.e.car, r.d]).sort((a, b) => a[1] - b[1]).slice(0, 2).map(([c, d]) => { const x = c.p[0] - cam.position.x, y = c.p[1] - cam.position.y, z = c.p[2] - cam.position.z; return [c, d, (x * e[0] + y * e[1] + z * e[2]) / Math.max(4, d), -((c.v[0] - (film.on ? 0 : car.v[0])) * x + (c.v[2] - (film.on ? 0 : car.v[2])) * z) / Math.max(4, d)]; }); audio.rivals(L); { const p = sky.heli.p, x = p[0] - cam.position.x, y = p[1] - cam.position.y, z = p[2] - cam.position.z, d = Math.hypot(x, y, z) || 1; audio.heli(sky.heli.live && sky.heli.mode !== 'wreck' ? d : 1e9, (x * e[0] + y * e[1] + z * e[2]) / d, sky.heli.mode === 'spin' ? 1 : 0); } hearMoment();

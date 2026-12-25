@@ -6,6 +6,13 @@ import { PAINTS } from './front.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const still = m => { // these cars keep pace with the camera, so the lens must not smear them. The mark is carried in the alpha channel
   const old = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { old?.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a=0.;'); }; m.customProgramCacheKey = () => 'still' + m.name; return m; };
+// The same mark for your own car, whatever it is made of. Something see-through (glass, a fading spoke) has to keep its own alpha to be drawn, so there the mark is made by how it is blended. Safe to call again after a change to m.transparent
+const own = new WeakSet();
+export const keep = m => {
+  if (m.colorWrite === false || m.isShaderMaterial) return m; // nothing to see, or it has its own way with the alpha
+  if (!own.has(m)) { own.add(m); const old = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (s, r) => { old.call(m, s, r); s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n#ifdef OPAQUE\ngl_FragColor.a=0.;\n#endif'); }; m.customProgramCacheKey = () => 'keep' + key; m.needsUpdate = true; }
+  if (m.transparent && m.blending === T.NormalBlending) Object.assign(m, { blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor }); else if (!m.transparent && m.blending === T.CustomBlending) m.blending = T.NormalBlending;
+  return m; };
 // c: the numbers of this kind of car. r: how its wheels sit and travel, as main.js has it for your own
 export function makeRivals(gltf, scene, blobMat, wheelDisc, damage, c0, r0) {
   const src = {}; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(o => { if (o.isMesh) { const n = (o.name.includes('|') ? o.name : o.parent.name).split('|'); (src[n[0] + n[2]] ||= []).push([n[1], o]); } });
