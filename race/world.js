@@ -102,7 +102,7 @@ T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogV;\n#endif';
 T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogV=(vec4(mvPosition.xyz,0.)*viewMatrix).xyz;\n#endif';
 T.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\nvarying vec3 vFogV;uniform float fogDensity;uniform vec3 fogColor;\n' + CSUN + HAZE + CLOUD + BEAM + `
 uniform highp sampler2DShadow uLS;uniform mat4 uLM;float lampDark(vec3 w){vec4 c=uLM*vec4(w,1.);if(c.w<.4)return 1.;c.xyz/=c.w;if(c.x<=.002||c.x>=.998||c.y<=.002||c.y>=.998||c.z>=1.)return 1.;vec2 e=vec2(.0011,.0022);return .25*(texture(uLS,c.xyz+vec3(e.x,e.y*.4,0.))+texture(uLS,c.xyz+vec3(-e.x,-e.y*.4,0.))+texture(uLS,c.xyz+vec3(-e.x*.4,e.y,0.))+texture(uLS,c.xyz+vec3(e.x*.4,-e.y,0.)));}
-vec3 bumpN(vec3 n,float h,float k){vec3 sx=dFdx(vFogV),sy=dFdy(vFogV);vec3 w=normalize((vec4(n,0.)*viewMatrix).xyz);vec3 r1=cross(sy,w),r2=cross(w,sx);float dt=dot(sx,r1);vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2)*k;return normalize((viewMatrix*vec4(normalize(abs(dt)*w-g),0.)).xyz);}
+vec3 bumpN(vec3 n,float h,float k){vec3 sx=dFdx(vFogV),sy=dFdy(vFogV);vec3 w=normalize((vec4(n,0.)*viewMatrix).xyz);vec3 r1=cross(sy,w),r2=cross(w,sx);float dt=dot(sx,r1);vec3 g=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2)*k;return normalize((viewMatrix*vec4(normalize((abs(dt)+1e-12)*w-g),0.)).xyz);}
 float sunVis=0.;float hazeAmt(vec3 v,float cy){float d=length(v),k=v.y/uLK[2].x;float t=abs(k)<.001?1.:(1.-exp(-k))/k;return 1.-exp(-d*fogDensity*(uLK[1].w+uLK[0].w*exp(-(cy-uLK[2].y)/uLK[2].x)*t));}
 #endif`;
 T.ShaderChunk.fog_fragment = '#ifdef USE_FOG\n{float ff=hazeAmt(vFogV,cameraPosition.y);gl_FragColor.rgb=mix(gl_FragColor.rgb,haze(vFogV),ff);}\n#endif';
@@ -233,10 +233,11 @@ export async function makeWorld(R, scene, trk, step, land) {
       ${SNOW ? `{float thin=clamp(k.r*.55+k.b*.95+k.a*.5+k.g*.25,0.,1.),far=smoothstep(60.,420.,dist),poke=g*.55+b.g*.35+c.g*.25+a.r*.12*smoothstep(60.,10.,dist);float cov=1.-smoothstep(.80,1.02,poke*.85+thin*.34)*mix(.85,.45,far)*step(.02,thin);cov*=1.-smoothstep(.42,.62,pt.b+n2)*.7;cov*=1.-smoothstep(.42,.56,pt.r+n2*.5)*smoothstep(.35,.7,a.g)*.45;cov=mix(cov,cov*(1.-k.b*.45),far);
       vec3 sn=vec3(.735,.785,.865)*(.90+.16*smoothstep(.3,.7,b.g*.6+c.b*.4))*(1.-.05*(a.r-.5)*smoothstep(50.,8.,dist));col=mix(col*.75,sn,cov);gSnow=cov;gBump=mix(gBump*.8,.20+.18*thin,cov);gH*=1.-cov*.8;}` : ''}
       return col;}`;
+  // dFdx and dFdy compare neighbouring pixels, so bumpN must run for all of them: called only below 700 m, it drew a black line there on some graphics cards
   const nrm = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `
       {float nd=length(vFogV);vec3 wn=normalize((vec4(normal,0.)*viewMatrix).xyz);if(uLod>.5&&dot(gN,gN)>.1)wn=normalize(mix(gN,wn,.15));
       
-      normal=normalize((viewMatrix*vec4(wn,0.)).xyz);if(nd<700.)normal=bumpN(normal,gN2*gBump+gH*.11*smoothstep(34.,8.,nd)*(1.-gPv),smoothstep(700.,120.,nd));}`).replace('#include <lights_fragment_begin>', 'float keep=gShade;\n#include <lights_fragment_begin>\nreflectedLight.directDiffuse*=keep;'); };
+      normal=normalize((viewMatrix*vec4(wn,0.)).xyz);vec3 bn=bumpN(normal,gN2*gBump+gH*.11*smoothstep(34.,8.,nd)*(1.-gPv),1.-smoothstep(120.,700.,nd));normal=nd<700.?bn:normal;}`).replace('#include <lights_fragment_begin>', 'float keep=gShade;\n#include <lights_fragment_begin>\nreflectedLight.directDiffuse*=keep;'); };
   const landMat = lod => dress(new T.MeshPhongMaterial({ shininess: 0, specular: 0 }), { ...LU, uLod: { value: lod } }, ['varying vec3 vW;varying float vUp;', 'vW=position;vUp=normal.y;'], 'uniform float uLod;varying float vUp;' + LANDF, `diffuseColor.rgb=landCol(vW,length(vFogV))*(1.-.28*uLK[3].x${SNOW ? '*(1.-gSnow)' : ''});
       {float up=uLod>.5&&dot(gN,gN)>.1?gN.y:vUp;if(up<.95){vec4 r=texture2D(N,vec2(vW.x+vW.z,vW.y*2.6)*.045);vec3 rock=ph(vec2(vW.x+vW.z,vW.y*1.4)*.19,3.).rgb*(.55+r.g*.9);diffuseColor.rgb=mix(diffuseColor.rgb,rock,smoothstep(${SNOW ? '.74,.56' : '.83,.66'},up+(r.b-.5)*.2));}}`, nrm);
   const LMF = landMat(1), LMN = landMat(0);
@@ -298,9 +299,9 @@ export async function makeWorld(R, scene, trk, step, land) {
   // ---------- dry stone walls, hedges and fences
   const BUMP = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', 'normal=bumpN(normal,bH,bS*smoothstep(60.,8.,length(vFogV)));'); };
   // Two squares of drawn stone, four metres of wall between them. Close up, the picture is shifted by how far each stone stands out, so the gaps open and close as you pass.
-  const stoneF = `float nw=length(vFogV);vec4 t2=texture2D(N,vA.xy*.045);vec2 u=vA.xy*.5;float ly=4.+mod(floor(u.x),2.);vec4 w;
+  const stoneF = `float nw=length(vFogV);vec4 t2=texture2D(N,vA.xy*.045);vec2 u=vA.xy*.5,dx=dFdx(u),dy=dFdy(u);vec3 sx=dFdx(vFogV),sy=dFdy(vFogV);float ly=4.+mod(floor(u.x),2.);vec4 w;
     if(vA.z>.5){float c=vA.x/.17+.5*texture2D(N,vec2(floor(vA.x/.17)*.091,.2)).r,f=fract(c),id=texture2D(N,vec2(floor(c)*.073,.33)).r;w=ph(vec2(vA.x*.4+id*3.,vA.y*.7+id*5.),id>.62?11.:3.);float e=smoothstep(0.,.12,f)*smoothstep(1.,.88,f);w.rgb*=(.30+.70*e)*(.95+.7*id);w.a=w.a*.3+e*.7;}
-    else{if(nw<24.){vec3 sx=dFdx(vFogV),sy=dFdy(vFogV),V=vFogV/nw,M=normalize(cross(sx,sy)),r1=cross(sy,M),r2=cross(M,sx);vec2 g=(dot(V,r1)*dFdx(u)+dot(V,r2)*dFdy(u))/dot(sx,r1)/max(abs(dot(V,M)),.30)*.075*smoothstep(24.,12.,nw);vec2 dx=dFdx(u),dy=dFdy(u);float h=1.-textureGrad(P,vec3(u,ly),dx,dy).a;h=mix(h,1.-textureGrad(P,vec3(u+g*h,ly),dx,dy).a,.6);u+=g*h;w=textureGrad(P,vec3(u,ly),dx,dy);}else w=ph(u,ly);w.rgb=mix(vec3(dot(w.rgb,vec3(.3,.55,.15))),w.rgb,.72)*vec3(1.52,1.62,1.72);}
+    else{if(nw<24.){vec3 V=vFogV/nw,M=normalize(cross(sx,sy)),r1=cross(sy,M),r2=cross(M,sx);vec2 g=(dot(V,r1)*dx+dot(V,r2)*dy)/dot(sx,r1)/max(abs(dot(V,M)),.30)*.075*smoothstep(24.,12.,nw);float h=1.-textureGrad(P,vec3(u,ly),dx,dy).a;h=mix(h,1.-textureGrad(P,vec3(u+g*h,ly),dx,dy).a,.6);u+=g*h;w=textureGrad(P,vec3(u,ly),dx,dy);}else w=ph(u,ly);w.rgb=mix(vec3(dot(w.rgb,vec3(.3,.55,.15))),w.rgb,.72)*vec3(1.52,1.62,1.72);}
       vec3 st=w.rgb*(.78+.50*t2.b);st=mix(st,st*vec3(.74,.92,.55),smoothstep(.52,.74,t2.g)*.55);st*=mix(.50,1.,smoothstep(-.1,.40,vA.y));diffuseColor.rgb=st;bH=w.a;bS=.075;`;
   const wallMat = dress(new T.MeshLambertMaterial(), { N: LU.N, P: LU.P }, AUX, 'varying vec3 vA;uniform sampler2D N;float bH=0.,bS=0.;' + PHOTO, stoneF, BUMP);
   const wallP = [[-.30, -.8], [-.21, 1.02], [-.19, 1.02], [-.15, 1.25], [.15, 1.25], [.19, 1.02], [.21, 1.02], [.30, -.8]];
