@@ -29,7 +29,7 @@ export function makePack(T, me, roster = RIVALS) {
   function think(e, dt) {
     const c = e.car, v = c.speed, lat = c.cg.lat, i = c.cg.i, base = T.line[i]; let want = 0, cap = 99, busy = false, near = null, ng = 1e9, fire = null, fg = 0;
     const lineAt = T.line[T.ix(i + Math.round((6 + v * .5) / T.ds))];
-    for (const o of P.all) { if (o === e || o.out === 3) continue; const g = T.wrap(o.s - e.s); if (o.out === 2) { if (g > -6 && g < 115 && (!fire || g < fg)) { fire = o; fg = g; } } else if (g > 0 && g < ng) { ng = g; near = o; } }
+    for (const o of P.all) { if (o === e || o.out === 3) continue; const g = T.wrap(o.s - e.s); if (o.out === 2 || o.boom) { if (g > -6 && g < 115 && (!fire || g < fg)) { fire = o; fg = g; } } else if (g > 0 && g < ng) { ng = g; near = o; } }
     c.tow = near && ng < 38 && Math.abs(near.car.cg.lat - lat) < 1.3 ? .30 * clamp((38 - ng) / 26, 0, 1) * clamp(v / 30, 0, 1) : 0; // slipstream
     if (near) { const o = near.car, ov = o.speed, close = v - ov, ol = o.cg.lat, reach = 7 + v * .35 + Math.max(0, close) * 1.7;
       if (ng < reach && ng > 4.4) {
@@ -37,10 +37,11 @@ export function makePack(T, me, roster = RIVALS) {
         if (side && (!tight || ov < 5)) { e.side = side; want = (side < 0 ? L1 : R1) - lineAt; busy = true; }
         if (Math.abs(ol - lat) < 1.95) cap = Math.max(ov + clamp((ng - 6.2) * .55, -6, 9), side && ov < 3 && ng > 4.9 ? 2.5 : 0); // still lined up behind: do not run into the back
       } else if (ng >= reach) e.side = 0; }
-    for (const o of P.all) { if (o === e || o.out > 1) continue; const g = T.wrap(o.s - e.s); if (Math.abs(g) > 5.4) continue; const ol = o.car.cg.lat, d = lat - ol, sg = Math.abs(d) < .3 ? (e.seed > .5 ? 1 : -1) : Math.sign(d), t = clamp(ol + sg * SIDE, -EDGE, EDGE), w = lineAt + want; if (sg > 0 ? w < t : w > t) { want = t - lineAt; busy = true; } if (Math.abs(d) < 1.9 && g > 0) cap = Math.min(cap, o.car.speed - 1.5); }
+    for (const o of P.all) { if (o === e || o.out > 1 || o === e.prey) continue; const g = T.wrap(o.s - e.s); if (Math.abs(g) > 5.4) continue; const ol = o.car.cg.lat, d = lat - ol, sg = Math.abs(d) < .3 ? (e.seed > .5 ? 1 : -1) : Math.sign(d), t = clamp(ol + sg * SIDE, -EDGE, EDGE), w = lineAt + want; if (sg > 0 ? w < t : w > t) { want = t - lineAt; busy = true; } if (Math.abs(d) < 1.9 && g > 0) cap = Math.min(cap, o.car.speed - 1.5); }
     if (fire) { const ol = fire.car.cg.lat; want = -fire.side * EDGE - lineAt; busy = true; if (Math.abs(lat - ol) < 2.5 && fg > 0) cap = Math.min(cap, Math.sqrt(12 * Math.max(1.5, fg - 9)) + fire.car.speed * .6); } // steer round a car on fire, and slow down until there is room
+    if (e.prey) { want = clamp(e.prey.car.cg.lat, -EDGE, EDGE) - lineAt; busy = true; } // battle mode: swerve into the car alongside
     if (Math.abs(lat) > HALF + .5) want = -lineAt; // two wheels off: ease back towards the middle
-    let r = (busy ? 2.6 : 1.1) * dt; if (T.C.big && v > 30 && Math.abs(want) > Math.abs(e.off) - .2) { let a = 0; for (let q = 0; q < 50; q += 8) a = Math.max(a, Math.abs(T.lineK[T.ix(i + q)])); r *= clamp(1.3 - a * v * v / 6, .12, 1); } /* no swerving about in a fast bend */ e.off += clamp(want - e.off, -r, r); e.busy = busy;
+    let r = (e.prey ? 7 : busy ? 2.6 : 1.1) * dt; if (T.C.big && v > 30 && Math.abs(want) > Math.abs(e.off) - .2) { let a = 0; for (let q = 0; q < 50; q += 8) a = Math.max(a, Math.abs(T.lineK[T.ix(i + q)])); r *= clamp(1.3 - a * v * v / 6, .12, 1); } /* no swerving about in a fast bend */ e.off += clamp(want - e.off, -r, r); e.busy = busy;
     // pace: each driver's skill, a little more when behind you and a little less when well clear, so the race stays close
     const m = P.me.prog, o = P.two ? P.two.prog : m, gap = e.prog > Math.max(m, o) ? e.prog - Math.max(m, o) : e.prog < Math.min(m, o) ? e.prog - Math.min(m, o) : 0, lv = LEVELS[P.level], band = gap > 0 ? -clamp((gap - 30) / 700, 0, SLACK[P.level]) : clamp((-gap - 30) / 700, 0, .06); let pace = lv + (e.skill - .5) * .055 + band + Math.sin(P.t * .13 + e.seed * 40) * .012; if (busy) pace *= .985; e.pace = pace;
     e.thr = clamp(.80 + (pace - .80) * 1.25, .72, 1); if (pace < .8) cap = Math.min(cap, 66 * (pace + .12)); return { cap, pace };
@@ -51,6 +52,7 @@ export function makePack(T, me, roster = RIVALS) {
     if (P.on) P.t += dt;
     for (const e of P.cars) { if (e.out) { retire(e, dt); continue; } const c = e.car; c.as.auto = c.as.abs = c.as.tc = c.as.esc = true;
       const self = !e.human || P.human(e, dt, hold); if (e.human) { /* a second player has the wheel */ }
+      else if (e.boom) { Object.assign(c.in, { throttle: 0, steer: 0, brake: .4, hand: 1 }); aside(e, dt, 3.8 - e.boom); }
       else if (hold) { c.in.steer = 0; c.in.brake = 1; c.in.hand = 1; c.in.throttle = hold > 1 ? .35 + .3 * Math.max(0, Math.sin(P.idle * (5 + e.seed * 3) + e.seed * 9)) : 0; }
       else { const f = P.lead ? P.steer(e, dt, ...P.lead(e, dt)) : P.steer(e, dt, undefined, e.done ? 21 : 99); if (P.t < 1.2 + e.seed * .25) f.throttle *= clamp((P.t - e.seed * .22) * 3, 0, 1); Object.assign(c.in, f, { hand: 0 }); if (c.gear < 0) c.shift(1); }
       c.step(dt); T.ground(c.p[0], c.p[2], c.cg);
@@ -59,9 +61,10 @@ export function makePack(T, me, roster = RIVALS) {
   };
   // the engine goes: a second of smoke and misfires, then the bang, a spin, and the car rolls to a stop at the side of the road. out: 1 failing, 2 blown, 3 left behind and forgotten
   P.blow = e => { e.out = 1; e.outT = 0; e.kick = Math.random() < .5 ? -1 : 1; };
+  function aside(e, dt, t) { const c = e.car, g = c.cg; if (t < 3 && Math.abs(g.lat) > 1.2) e.side = Math.sign(g.lat); const l = g.lat * e.side, to = clamp((HALF - .55 - l) * 1.6, 0, 3.4) * (t < 9 ? 1 : 0); if (t > .35 && t < 9 && c.speed < 16) { const fx = -c.m[2], fz = -c.m[8], f = fx * g.tx + fz * g.tz, cr = fz * g.tx - fx * g.tz, er = Math.atan2(f < 0 ? -cr : cr, Math.abs(f)); c.o[1] += (clamp(-er * 3, -2.6, 2.6) - c.o[1]) * Math.min(1, dt * 5); } if (t > .35 && c.speed < 34) { c.p[0] -= g.tz * e.side * to * dt; c.p[2] += g.tx * e.side * to * dt; } } // a wreck is nudged towards the verge so the road stays open
   function retire(e, dt) { const c = e.car; e.outT += dt; if (e.out === 3) return;
     if (e.out === 1) { const f = P.steer(e, dt); f.throttle *= Math.sin(e.outT * 38) > .1 ? .55 : 0; Object.assign(c.in, f, { hand: 0 }); if (e.outT > 1.15) { e.out = 2; e.outT = 0; P.blast = e; const g = c.cg; e.side = Math.abs(g.lat) > .6 ? Math.sign(g.lat) : g.wr > g.wl ? 1 : -1; if (c.speed > 8) c.o[1] += e.kick * 2.5; c.v[1] += 1.5; c.as.esc = c.as.tc = false; } }
-    else { c.in.throttle = 0; c.in.steer = 0; c.in.hand = e.outT < .7 || c.speed < 3 ? 1 : 0; c.in.brake = e.outT > .7 ? .38 : 0; const g = c.cg; if (e.outT < 3 && Math.abs(g.lat) > 1.2) e.side = Math.sign(g.lat); const l = g.lat * e.side, to = clamp((HALF - .55 - l) * 1.6, 0, 3.4) * (e.outT < 9 ? 1 : 0); if (e.outT > .35 && e.outT < 9 && c.speed < 16) { const fx = -c.m[2], fz = -c.m[8], f = fx * g.tx + fz * g.tz, cr = fz * g.tx - fx * g.tz, er = Math.atan2(f < 0 ? -cr : cr, Math.abs(f)); c.o[1] += (clamp(-er * 3, -2.6, 2.6) - c.o[1]) * Math.min(1, dt * 5); } if (e.outT > .35 && c.speed < 34) { c.p[0] -= g.tz * e.side * to * dt; c.p[2] += g.tx * e.side * to * dt; } // it is nudged towards the verge so the road stays open
+    else { c.in.throttle = 0; c.in.steer = 0; c.in.hand = e.outT < .7 || c.speed < 3 ? 1 : 0; c.in.brake = e.outT > .7 ? .38 : 0; aside(e, dt, e.outT);
       if (e.outT > 9 && Math.abs(T.wrap(P.me.s - e.s)) > 260) e.out = 3; }
     c.step(dt); T.ground(c.p[0], c.p[2], c.cg); }
   const clearAt = e => P.all.every(o => o === e || o.out === 3 || Math.abs(T.wrap(o.s - e.s)) > 12);
@@ -73,8 +76,9 @@ export function makePack(T, me, roster = RIVALS) {
       let best = 0, ra, rb, nx, nz; for (const u of a.c.touch) for (const w of b.c.touch) { const ax = a.m[2] * u, az = a.m[8] * u, bx = b.m[2] * w, bz = b.m[8] * w, ex = dx + bx - ax, ez = dz + bz - az, d = Math.hypot(ex, ez) || 1e-6, pen = 2 * RAD - d; if (pen > best) { best = pen; nx = ex / d; nz = ez / d; ra = [ax + nx * RAD, az + nz * RAD]; rb = [bx - nx * RAD, bz - nz * RAD]; } }
       if (!best) continue; for (const [c, q] of [[a, -1], [b, 1]]) { c.p[0] += nx * best * .5 * q; c.p[2] += nz * best * .5 * q; }
       const wa = a.toW(...a.o)[1], wb = b.toW(...b.o)[1], vx = b.v[0] + wb * rb[1] - a.v[0] - wa * ra[1], vz = b.v[2] - wb * rb[0] - a.v[2] + wa * ra[0], vn = vx * nx + vz * nz; if (vn >= 0) continue;
+      const into = a.v[0] * nx + a.v[2] * nz >= -(b.v[0] * nx + b.v[2] * nz); // which of the two is doing the pushing
       const cr = (r, x, z) => r[1] * x - r[0] * z, hit = (x, z, k) => { const ma = 1 / a.c.mass, mb = 1 / b.c.mass, Ia = 1 / (a.c.I[1] * 1.6), Ib = 1 / (b.c.I[1] * 1.6), j = k / (ma + mb + cr(ra, x, z) ** 2 * Ia + cr(rb, x, z) ** 2 * Ib); for (const [c, r, q, m, I] of [[a, ra, -1, ma, Ia], [b, rb, 1, mb, Ib]]) { c.v[0] += x * j * m * q; c.v[2] += z * j * m * q; const w = cr(r, x, z) * j * I * q; c.o[1] += w * c.m[4]; } return j; };
       hit(nx, nz, -vn * 1.18); const tx = -nz, tz = nx, vt = vx * tx + vz * tz; hit(tx, tz, clamp(-vt * .35, -1.2 * -vn * .3, 1.2 * -vn * .3));
-      if (-vn > 1.8) { a.blows?.push([[ra[0], 0, ra[1]], [-nx, 0, -nz], -vn * .75]); b.blows?.push([[rb[0], 0, rb[1]], [nx, 0, nz], -vn * .75]); } a.knock = Math.max(a.knock, -vn); b.knock = Math.max(b.knock, -vn); const at = [a.p[0] + ra[0], a.p[1], a.p[2] + ra[1]]; if (i === 0) { P.bump = Math.max(P.bump, -vn); } if (-vn > 1.2) (P.sparks ||= []).push([at, -vn, a.v]); } };
+      if (-vn > 1.8) { a.blows?.push([[ra[0], 0, ra[1]], [-nx, 0, -nz], -vn * .75]); b.blows?.push([[rb[0], 0, rb[1]], [nx, 0, nz], -vn * .75]); } a.knock = Math.max(a.knock, -vn); b.knock = Math.max(b.knock, -vn); const at = [a.p[0] + ra[0], a.p[1], a.p[2] + ra[1]]; if (i === 0) { P.bump = Math.max(P.bump, -vn); } if (-vn > 1.2) (P.sparks ||= []).push([at, -vn, a.v]); P.onHit?.(A[i], A[j], -vn, nx, nz, into); } };
   return P;
 }

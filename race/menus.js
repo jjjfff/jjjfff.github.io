@@ -14,7 +14,7 @@ const PLAY = { // like the switches and paddles of a car
   go: () => { noise(0, 2400, 1300, .035, .6, 1.2); tone(0, 'triangle', 300, 150, .12, .5); noise(.03, 500, 2600, .34, .22, .8); tone(.03, 'sawtooth', 70, 190, .30, .07); }
 };
 export function click(k) { if (sound.on && wake()) PLAY[k]?.(); }
-const kind = b => /^(fStart|fGo|fRace|fTwo|go|next)$/.test(b.id) ? 'go' : /^(fBack|sBack|rpX|quit)$/.test(b.id) ? 'back' : 'pick'; let quiet = false;
+const kind = b => /^(fStart|fBattle|fGo|fRace|fTwo|go|next)$/.test(b.id) ? 'go' : /^(fBack|sBack|rpX|quit)$/.test(b.id) ? 'back' : 'pick'; let quiet = false;
 addEventListener('click', e => { const b = e.target.closest?.('button,.hit,a'); if (b && !b.disabled && !quiet && !b.closest('#pads,.half') && b.id !== 'bReset' && b.id !== 'bCam' && !b.classList.contains('back')) click(kind(b)); }, true);
 
 // ---------------------------------------------------------------- the button that is picked out

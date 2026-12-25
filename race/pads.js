@@ -3,13 +3,13 @@
 // half each, held sideways. A Joy-Con held sideways has no triggers under the fingers, so its face buttons are the pedals.
 const NONE = { value: 0, pressed: false }, dead = v => Math.abs(v) > .12 ? Math.sign(v) * (Math.abs(v) - .12) / .88 : 0;
 const NAMES = { // what is printed on the buttons
-  xbox: { gas: 'RT', brake: 'LT', hand: 'A', cam: 'Y', up: 'RB', dn: 'LB', reset: 'View', pause: 'Menu', ok: 'A', back: 'B' },
-  play: { gas: 'R2', brake: 'L2', hand: '✕', cam: '△', up: 'R1', dn: 'L1', reset: 'Create', pause: 'Options', ok: '✕', back: '○' },
-  switch: { gas: 'ZR', brake: 'ZL', hand: 'B', cam: 'X', up: 'R', dn: 'L', reset: '−', pause: '+', ok: 'A', back: 'B' },
-  left: { gas: '▼', brake: '◀', hand: 'SR', cam: 'the stick', up: '▶', dn: '▲', reset: 'L', pause: '−', ok: '▼', back: '◀' },
-  right: { gas: 'X', brake: 'A', hand: 'SR', cam: 'the stick', up: 'Y', dn: 'B', reset: 'R', pause: '+', ok: 'X', back: 'A' }
+  xbox: { gas: 'RT', brake: 'LT', hand: 'A', cam: 'Y', up: 'RB', dn: 'LB', reset: 'View', pause: 'Menu', ok: 'A', back: 'B', gun: 'X', rocket: 'B' },
+  play: { gas: 'R2', brake: 'L2', hand: '✕', cam: '△', up: 'R1', dn: 'L1', reset: 'Create', pause: 'Options', ok: '✕', back: '○', gun: '□', rocket: '○' },
+  switch: { gas: 'ZR', brake: 'ZL', hand: 'B', cam: 'X', up: 'R', dn: 'L', reset: '−', pause: '+', ok: 'A', back: 'B', gun: 'Y', rocket: 'A' },
+  left: { gas: '▼', brake: '◀', hand: 'SR', cam: 'the stick', up: '▶', dn: '▲', reset: 'L', pause: '−', ok: '▼', back: '◀', gun: 'SL', rocket: '▶' },
+  right: { gas: 'X', brake: 'A', hand: 'SR', cam: 'the stick', up: 'Y', dn: 'B', reset: 'R', pause: '+', ok: 'X', back: 'A', gun: 'SL', rocket: 'Y' }
 };
-const FULL = { gas: [7], brake: [6], hand: [0], cam: [3], up: [5, 1], dn: [4, 2], reset: [8], pause: [9], ok: [0], back: [1] }, SIDE = { gas: [1, 7], brake: [0], hand: [5], cam: [10], up: [3], dn: [2], reset: [8], pause: [9], ok: [1], back: [0] };
+const FULL = { gas: [7], brake: [6], hand: [0], cam: [3], up: [5, 1], dn: [4, 2], reset: [8], pause: [9], ok: [0], back: [1], gun: [2], rocket: [1] }, SIDE = { gas: [1, 7], brake: [0], hand: [5], cam: [10], up: [3], dn: [2], reset: [8], pause: [9], ok: [1], back: [0], gun: [4], rocket: [3] };
 const HALF = { left: { x: a => a[1], y: a => -a[0], b: { 0: 14, 1: 13, 2: 12, 3: 15, 4: 18, 5: 19, 8: 4, 9: 8, 10: 10 } }, right: { x: a => -a[3], y: a => a[2], b: { 0: 1, 1: 3, 2: 0, 3: 2, 4: 20, 5: 21, 7: 7, 8: 5, 9: 9, 10: 11 } } }; // turning half of a joined pair on its side
 export const kindOf = g => { const id = g.id; if (/L\+R/.test(id)) return 'switch'; if (/2006/.test(id) && /57e/i.test(id) || /Joy-?Con \(L\)/i.test(id)) return 'left'; if (/2007/.test(id) && /57e/i.test(id) || /Joy-?Con \(R\)/i.test(id)) return 'right'; return /57e|nintendo|switch|joy-?con/i.test(id) ? 'switch' : /54c|sony|playstation|dual(shock|sense)/i.test(id) ? 'play' : 'xbox'; };
 function view(g, kind, half) {
