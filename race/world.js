@@ -373,8 +373,10 @@ export async function makeWorld(R, scene, trk, step, land) {
   const solids = makeLandmarks({ T, scene, trk, D, near, H, noise, P, PHOTO, BUMP, inst, dress, canvas, rnd, vn, wallMat, rockMat, W, SKY: eq.texture });
   const posts2 = makeEvent({ T, scene, trk, H, noise, inst, dress, canvas, rnd, W, side: D.side, roadMat, solids });
   { // the lamp posts themselves, with a head that glows
-    const c = (r0, r1, h, x, y, z, rz = 0) => { const g = new T.CylinderGeometry(r1, r0, h, 7); if (rz) g.rotateZ(rz); g.translate(x, y, z); return g; }, L = W.lampPosts.map(p => [p.x, H(p.x, p.z), p.z, Math.atan2(-p.nz, p.nx)]), turn = (o, e) => { o.rotation.y = e[3]; };
-    const post = mergeGeometries([c(.085, .085, 1.1, 0, .35, 0), c(.05, .035, 4.6, 0, 3.1, 0), c(.03, .025, 1.2, .56, 5.52, 0, 1.36 - Math.PI), new T.BoxGeometry(.52, .09, .20).translate(1.3, 5.68, 0)]), head = new T.BoxGeometry(.40, .03, .15).translate(1.3, 5.62, 0), lit = W.lampM = new T.MeshBasicMaterial({ color: '#000' });
+    const c = (r0, r1, h, x, y, z) => new T.CylinderGeometry(r1, r0, h, 7).translate(x, y, z), L = W.lampPosts.map(p => [p.x, H(p.x, p.z), p.z, Math.atan2(-p.nz, p.nx)]), turn = (o, e) => { o.rotation.y = e[3]; };
+    // The arm is one bent pipe that starts inside the top of the post and ends inside the lamp housing, so neither joint can show a gap.
+    const V = (x, y) => new T.Vector3(x, y, 0), arm = new T.TubeGeometry(new T.CubicBezierCurve3(V(0, 4.9), V(0, 5.62), V(.3, 5.68), V(1.1, 5.685)), 10, .032, 7);
+    const post = mergeGeometries([c(.085, .085, 1.1, 0, .35, 0), c(.085, .05, .1, 0, .95, 0), c(.05, .036, 4.2, 0, 2.9, 0), arm, new T.BoxGeometry(.52, .09, .20).translate(1.3, 5.68, 0)]), head = new T.BoxGeometry(.40, .03, .15).translate(1.3, 5.62, 0), lit = W.lampM = new T.MeshBasicMaterial({ color: '#000' });
     inst(scene, post, new T.MeshLambertMaterial({ color: '#2b302e' }), L, turn, true, 420); inst(scene, head, lit, L, turn, false, 420); }
   W.solid = makeSolids([...solids, ...W.lampPosts.map(p => [p.x, p.z, .09, H(p.x, p.z) + 5]), ...posts2, ...D.trees.map(([x, z, k, s], id) => [x, z, [.34, .22, .13, .20][k] * s, H(x, z) + 4, W.trees.all[id]])]);
   await step(.97);
