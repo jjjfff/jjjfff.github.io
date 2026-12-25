@@ -10,12 +10,22 @@ P.rain = from('film', { ...off, sunC: '#c9d6e6', sunI: .55, hemi: ['#a9b6c6', '#
 P.dusk = from('film', { ...off, sunC: '#ffb48c', sunI: .45, hemi: ['#6f8fc8', '#4a4350', 1.15], env: .8, fog: .00030, low: 2.6, far: [.075, .125, .235], near: [.95, .40, .22], leaf: .05, wet: .45, lamps: 1, air: .28, sky: 3, con: 1.42, sat: 1.32, day: .22, win: .38, glow: 2, street: .9, flare: .10, dim: .22, blob: [2.6, .9, .35], amb: [.086, .144, .27] });
 P.night = from('film', { ...off, sunC: '#9fbcf2', sunI: 1.1, hemi: ['#5673a8', '#2a2f3a', .85], env: .9, con: 1.22, sat: 1.25, fog: .00034, low: 3, far: [.012, .019, .034], near: [.030, .042, .064], ex: 1.9, leaf: .035, wet: .5, lamps: 1.1, air: .35, sky: 4, day: .09, win: .38, glow: 1.6, street: 1, flare: .10, disc: [3.2, 3.5, 4], blob: [.5, .6, .8], dim: .035, amb: [.006, .008, .012] });
 P.nightrain = from('night', { ...off, sunI: .10, hemi: ['#5b6f94', '#2a2e38', .55], wet: 1, rain: 1, air: .7, fog: .0011, far: [.012, .017, .026], near: [.017, .023, .034], sky: 5, dim: .03 });
+P.duskmist = from('dusk', { sunI: .30, hemi: ['#8291b4', '#4d4854', 1.35], fog: .0011, top: 55, ref: 250, base: .16, low: 6.5, far: [.150, .185, .265], near: [.78, .40, .27], ex: 1.6, wet: .45, air: .5, sky: 6, day: .24, blob: [.8, .32, .16], amb: [.130, .165, .240] });
+P.duskrain = from('dusk', { sunI: .20, hemi: ['#7084a6', '#403e48', 1.05], fog: .0010, low: 1.7, far: [.066, .090, .138], near: [.200, .150, .155], ex: 1.75, wet: 1, rain: 1, air: .6, lamps: 1.05, sky: 6, day: .18, street: 1, dim: .15, blob: [0, 0, 0], amb: [.080, .108, .162] });
+P.nightmist = from('night', { sunI: .60, hemi: ['#5b739f', '#2a2f3a', .80], fog: .0013, top: 55, ref: 250, base: .18, low: 6.5, far: [.034, .045, .066], near: [.105, .130, .175], air: .8, sky: 6, disc: [.8, .9, 1.05], blob: [.5, .6, .8], amb: [.028, .037, .054] });
 P.snow = from('dusk', { sunC: '#ffc9a8', sunI: .55, hemi: ['#8ea6d2', '#77809c', 1.75], fog: .00085, low: 1.8, far: [.150, .195, .315], near: [.62, .38, .34], ex: 1.75, wet: .42, air: .34, con: 1.40, sat: 1.36, day: .34, win: .22, glow: 2.4, amb: [.150, .195, .310] }); // the Santa chase
 for (const k in P) { const p = P[k]; p.sunC = new T.Color(p.sunC).toArray(); p.hs = new T.Color(p.hemi[0]).toArray(); p.hg = new T.Color(p.hemi[1]).toArray(); p.hi = p.hemi[2]; delete p.hemi; }
 export const XMAS = { on: false }; // set once, before the country is built
-export const LOOKS = { Film: 'film', Mist: 'mist', Rain: 'rain', Dusk: 'dusk', Night: 'night', 'Night rain': 'nightrain' };
-// what a changing race goes through, as [share of the race, look]; one of the two is drawn for each race
-export const TURNS = [[[0, 'film'], [.14, 'film'], [.30, 'rain'], [.50, 'rain'], [.66, 'dusk'], [.74, 'dusk'], [.92, 'night'], [1, 'night']], [[0, 'mist'], [.12, 'mist'], [.28, 'film'], [.42, 'film'], [.60, 'dusk'], [.68, 'dusk'], [.86, 'nightrain'], [1, 'nightrain']]];
+// The two settings, and the look that each pair of them gives
+export const LOOKS = { Evening: { Clear: 'film', Mist: 'mist', Rain: 'rain' }, Dusk: { Clear: 'dusk', Mist: 'duskmist', Rain: 'duskrain' }, Night: { Clear: 'night', Mist: 'nightmist', Rain: 'nightrain' } };
+export const TIMES = Object.keys(LOOKS), WEATHERS = Object.keys(LOOKS.Evening), CHANGING = 'Changing';
+// They used to be one setting. This reads its old names, which are still in saved settings and under older screenshots
+export const oldLook = k => ({ Mist: ['Evening', 'Mist'], Rain: ['Evening', 'Rain'], Dusk: ['Dusk', 'Clear'], Night: ['Night', 'Clear'], 'Night rain': ['Night', 'Rain'], Changing: [CHANGING, CHANGING] })[k] || ['Evening', 'Clear'];
+// What a changing race goes through, as [share of the race, look]. There are two of each, taken in turn from race to race. First, when both settings change:
+const BOTH = [[[0, 'film'], [.14, 'film'], [.30, 'rain'], [.50, 'rain'], [.66, 'dusk'], [.74, 'dusk'], [.92, 'night'], [1, 'night']], [[0, 'mist'], [.12, 'mist'], [.28, 'film'], [.42, 'film'], [.60, 'dusk'], [.68, 'dusk'], [.86, 'nightrain'], [1, 'nightrain']]];
+const steps = (list, look) => list.flatMap((k, i) => [[[0, .40, .82][i], look(k)], [[.18, .60, 1][i], look(k)]]); // three stops, with a slow turn between them
+const SKIES = [['Clear', 'Mist', 'Rain'], ['Rain', 'Mist', 'Clear']], made = {};
+export const turnsFor = (time, weather) => made[time + weather] ||= time === CHANGING && weather === CHANGING ? BOTH : time === CHANGING ? [0, 1].map(() => steps(TIMES, k => LOOKS[k][weather])) : SKIES.map(s => steps(s, k => LOOKS[time][k]));
 export const L = { ...P.film, a: 'film', b: 'film', t: 0 }; // the light as it is now
 export const LK = new Float32Array(40); // the same numbers for the shaders, which all read this one list
 export const LKU = '\n#ifndef LKU\n#define LKU\nuniform vec4 uLK[10];\n#endif\n';
