@@ -1,16 +1,18 @@
 // The ordinary houses: gritstone cottages, terraces, farms and garages built up from their mapped outlines.
 // Openings are cut into the walls, so windows and doors sit back in real reveals. Everything shares one material.
 const STONE = 0, RENDER = 1, SLATE = 2, DRESSED = 3, GLASS = 4, PAINT = 5, DOOR = 6, POT = 7, METAL = 8, GARAGE = 9;
+import { XMAS } from './look.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 export function makeHouses({ T, scene, trk, D, H, noise, P, PHOTO, BUMP, SKY, dress, W }) {
-  const CELL = 240, cells = new Map(), solids = [], NET = !!trk.net; // over the whole of free drive's country only the houses near you are built in full
+  const CELL = 240, cells = new Map(), solids = [], homes = [], NET = !!trk.net; // over the whole of free drive's country only the houses near you are built in full
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const store = () => ({ v: 0, k: 0, p: new Float32Array(3e4), n: new Int8Array(4e4), a: new Float32Array(4e4), b: new Float32Array(2e4), i: new Uint32Array(3e4) }), more = (B, n) => { if ((B.v + n) * 3 > B.p.length) for (const k of 'pnab') { const o = B[k]; B[k] = new o.constructor(o.length * 2); B[k].set(o); } if (B.k + n * 3 > B.i.length) { const o = B.i; B.i = new Uint32Array(o.length * 2); B.i.set(o); } };
   const bucket = (x, z) => { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = i + ',' + j; let c = cells.get(k); if (!c) cells.set(k, c = { x: (i + .5) * CELL, z: (j + .5) * CELL, big: store(), fine: store() }); return c; };
 
   // one flat-ended block with a pitched roof. f: centre x, z, ground height y, angle a
   function block(f, w, d, h, rise, o) {
+    const deck = XMAS.on && !o.again ? { doors: [], wins: [] } : null; // where the Christmas lights can go
     const { cell, id, wall, far } = o, c = Math.cos(f.a), s = Math.sin(f.a), hw = w / 2, hd = d / 2;
     const at = (x, z) => [f.x + c * x + s * z, f.z - s * x + c * z];
     // corners in local metres, anticlockwise from outside; q holds the texture place of each
@@ -30,6 +32,7 @@ export function makeHouses({ T, scene, trk, D, H, noise, P, PHOTO, BUMP, SKY, dr
       const L = open.filter(e => e && Math.abs(e[0]) + e[1] < F.half - .22 && groundAt(F, e[0]) < e[2] + (e[4] === 'win' ? .05 : .45)), us = [-F.half, F.half], ys = [-4, h]; for (const [u, k, a, b] of L) { us.push(u - k, u + k); ys.push(a, b); }
       us.sort((a, b) => a - b); ys.sort((a, b) => a - b);
       for (let j = 0; j < ys.length - 1; j++) { if (ys[j + 1] - ys[j] < 1e-4) continue; const y = (ys[j] + ys[j + 1]) / 2; let from = null; for (let i = 0; i < us.length - 1; i++) { const u = (us[i] + us[i + 1]) / 2, hole = us[i + 1] - us[i] > 1e-4 && L.some(e => Math.abs(u - e[0]) < e[1] && y > e[2] && y < e[3]); if (!hole && from === null) from = us[i]; if ((hole || i === us.length - 2) && from !== null) { const to = hole ? us[i] : us[i + 1]; if (to - from > 1e-4) rect(B, F, from, to, ys[j], ys[j + 1], 0, wall, F.half, id, eave); from = null; } } }
+      if (deck) for (const [u, k, a, b, kind] of L) if (kind === 'door' || kind === 'win') deck[kind === 'door' ? 'doors' : 'wins'].push([F, u, k, a, b]);
       for (const [u, k, a, b, kind] of L) {
         const v = rnd(), deep = kind === 'garage' ? .22 : .15, u0 = u - k, u1 = u + k, p = F.pt, R = (v4, n) => poly(B, v4, n, [[u0, a], [u1, a], [u1, b], [u0, b]], DRESSED, 9, id, b - .1);
         if (!far) { R([p(u0, a, 0), p(u0, a, -deep), p(u0, b, -deep), p(u0, b, 0)], [F.U[0], 0, F.U[1]]); R([p(u1, a, -deep), p(u1, a, 0), p(u1, b, 0), p(u1, b, -deep)], [-F.U[0], 0, -F.U[1]]); R([p(u0, b, -deep), p(u1, b, -deep), p(u1, b, 0), p(u0, b, 0)], [0, -1, 0]); R([p(u0, a, 0), p(u1, a, 0), p(u1, a, -deep), p(u0, a, -deep)], [0, 1, 0]); }
@@ -66,7 +69,7 @@ export function makeHouses({ T, scene, trk, D, H, noise, P, PHOTO, BUMP, SKY, dr
     for (const [x, n] of o.stacks || []) { const y0 = h + rise * .55, y1 = h + rise + 1.05, a = .30, b = .30 + n * .14, S = (x0, z0, y, Y, type, B2 = B) => { for (const [u, v, q, m] of [[[1, 0], [0, 1], z0, x0], [[-1, 0], [0, -1], z0, x0], [[0, -1], [1, 0], x0, z0], [[0, 1], [-1, 0], x0, z0]]) { const p = (e, yy) => [x + u[0] * e + v[0] * q, yy, u[1] * e + v[1] * q]; poly(B2, [p(-m, y), p(m, y), p(m, Y), p(-m, Y)], [v[0], 0, v[1]], [[-m, y], [m, y], [m, Y], [-m, Y]], type); } poly(B2, [[x - x0, Y, z0], [x + x0, Y, z0], [x + x0, Y, -z0], [x - x0, Y, -z0]], [0, 1, 0], [[0, 0], [.5, 0], [.5, .5], [0, .5]], DRESSED); if (!far) poly(E, [[x - x0, y, -z0], [x + x0, y, -z0], [x + x0, y, z0], [x - x0, y, z0]], [0, -1, 0], [[0, 0], [.5, 0], [.5, .5], [0, .5]], METAL); };
       S(a, b, y0, y1, wall === RENDER && id > .95 ? RENDER : STONE); if (!lite) S(a + .06, b + .06, y1 - .26, y1 - .13, DRESSED); S(a + .04, b + .04, y1 - .02, y1 + .08, DRESSED);
       for (let i = 0; i < n; i++) { const z = (i - (n - 1) / 2) * .30, m = lite ? 3 : 7, hh = .40 + .12 * ((i * 7 + id * 10 | 0) % 2), pt = (j, r, y) => { const g = j / m * 6.2832; return [x + Math.cos(g) * r, y, z - Math.sin(g) * r]; }; for (let j = 0; j < m; j++) { const g = (j + .5) / m * 6.2832; poly(B, [pt(j, .125, y1 + .06), pt(j + 1, .125, y1 + .06), pt(j + 1, .10, y1 + hh), pt(j, .10, y1 + hh)], [Math.cos(g), .1, -Math.sin(g)], [[0, 0], [.1, 0], [.1, .4], [0, .4]], POT); } poly(B, Array.from({ length: m }, (_, j) => pt(j, .10, y1 + hh - .01)), [0, 1, 0], Array.from({ length: m }, () => [0, 0]), METAL); } }
-    if (!o.again) solids.push([f.x, f.z, c, s, hw, hd, f.y + h + rise, f.y + h]);
+    if (!o.again) solids.push([f.x, f.z, c, s, hw, hd, f.y + h + rise, f.y + h]); if (deck) homes.push({ ...deck, at, F: F0, y: f.y, hw, hd, ye, X, Z, top: h + rise + up, main: !!o.main, small: h < 2.95, stack: o.stacks?.[0] });
     return { at, SIDES };
   }
 
@@ -91,7 +94,7 @@ export function makeHouses({ T, scene, trk, D, H, noise, P, PHOTO, BUMP, SKY, dr
       const end = () => small ? [] : windows(d / 2, Math.max(1, Math.round(d / 4.6)), size * .9, .42), sides = [front, small ? [] : windows(w / 2, Math.max(1, Math.round(w / 3.6)), size, .22), end(), end()]; if (face < 0 || !main) { const t = sides[0]; sides[0] = sides[1]; sides[1] = t; } if (!main) for (const e of [0, 1]) sides[e] = small ? [] : windows(w / 2, Math.max(1, Math.round(w / 3.4)), size, .2);
       if (!small && area > 55) { if (main) { for (let q = 0; q <= units; q++) if (units > 1 ? true : rnd() < .8) stacks.push([clamp(-w / 2 + q * uw, -w / 2 + (coping ? .62 : .42), w / 2 - (coping ? .62 : .42)), 2 + (rnd() * 3 | 0)]); } else if (rnd() < .4) stacks.push([-f.end * (w / 2 - .6), 2]);
         if (main && d > 6.5) { const n = Math.max(1, Math.round(w / 4.2)), cw = w / n, dormers = levels === 1 ? rnd() < .55 : rnd() < .14; for (let q = 0; q < n; q++) { const r = rnd(); if (dormers && cw > 3) top.push([-w / 2 + (q + .5) * cw, 'dormer']); else if (r < .16) top.push([-w / 2 + (q + .5) * cw, 'light']); } } }
-      const o = { cell, id, wall, far, jambs, coping, hood: small ? 0 : hood, sides, stacks, top, face: main ? face : 1 }; if (!NET) return block(f, w, d, h, rise, o);
+      const o = { cell, id, wall, far, jambs, coping, hood: small ? 0 : hood, sides, stacks, top, main, face: main ? face : 1 }; if (!NET) return block(f, w, d, h, rise, o);
       const own = 1 + (seed * 31 + 7) % 2147483646, build = (to, lite) => { const keep = seed; seed = own; block(f, w, d, h, rise, { ...o, cell: to, far: lite, again: !lite, sides: sides.map(L => L.map(e => e && e.slice())) }); seed = keep; }; build(cell, true); if (!far) (cell.jobs ||= []).push(build); };
     if (ell) { // an L: the main range along the road and a wing behind it, its roof running into the other
       const d1 = Math.max(5, d * .56), ww = clamp(w * (fill - .5) / .46, 4, w * .6), zc = face * (d - d1) / 2, wl = d - d1 / 2, zw = -face * (d - wl) / 2, xw = -right * (w - ww) / 2, W1 = (u, v) => [x + c * u + s * v, z - s * u + c * v], [ax, az] = W1(0, zc), [bx, bz] = W1(xw, zw);
@@ -129,5 +132,5 @@ export function makeHouses({ T, scene, trk, D, H, noise, P, PHOTO, BUMP, SKY, dr
       if (job && dist(job.q, p) > OUT) job = null;
       for (;;) { if (!job) { let b = null, bd = IN; for (const q of near) { const d = q.full ? 1e9 : dist(q, p); if (d < bd) { bd = d; b = q; } } if (!b || jump && bd > 260) return; job = { q: b, i: 0, to: { x: b.x, z: b.z, big: store(), fine: store() } }; }
         job.q.jobs[job.i++](job.to, false); if (job.i === job.q.jobs.length) { job.q.full = raise(job.to); for (const o of job.q.plain) o.visible = false; job = null; } if (!jump && performance.now() > until) return; } }; }
-  W.houseTris = tris; return solids;
+  W.houseTris = tris; W.homes = homes; return solids;
 }

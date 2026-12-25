@@ -2,7 +2,6 @@
 // The strip is plain key=value words, drawn into the picture so that marking it up or sending it on cannot lose them.
 // To go back to the same spot, open the game with #go=shot& and the same words joined by &. See reopen() at the end.
 import * as T from 'three';
-import { RIVALS } from './pack.js';
 const $ = i => document.getElementById(i), n1 = (v, d = 1) => String(+v.toFixed(d)), deg = 180 / Math.PI;
 const VIEWS = ['chase', 'low', 'bonnet', 'cabin', 'orbit'];
 const saver = window.claude?.use ? window.claude.use('downloads').catch(() => null) : null; // inside Claude a page may only save files through this
@@ -18,7 +17,7 @@ function details(g) {
   if (two) L.push('players=2', `cam2=${spot(duo.cams[1].position.toArray())}`, `aim2=${angles(duo.cams[1].quaternion)}`, `fov2=${n1(duo.cams[1].fov, 2)}`, `halves=${duo.layout}`);
   L.push(`look=${S.look.replace(/ /g, '+')}`); if (S.look === 'Changing') L.push(`sky=${sky2.turn},${n1(sky2.p, 3)}`); L.push(`clock=${n1(g.now)}`);
   L.push(`state=${g.state}`, `phase=${race.phase},${n1(race.t)}`, `t=${n1(pack.t, 2)}`, `run=${n1(me.prog)}`, `laps=${pack.laps}`, `level=${S.level}`, `animals=${S.animals}`);
-  pack.cars.forEach((e, i) => { const f = Math.atan2(-e.car.m[2], -e.car.m[8]) * deg; L.push(`${RIVALS[i][0]}=${n1(e.car.cg.s)},${n1(e.car.cg.lat)},${n1(f, 0)},${n1(e.car.vf * 3.6, 0)}${e.out ? ',out' : ''}`); }); // a second player is in the first of these
+  pack.cars.forEach((e, i) => { const f = Math.atan2(-e.car.m[2], -e.car.m[8]) * deg; L.push(`${e.name}=${n1(e.car.cg.s)},${n1(e.car.cg.lat)},${n1(f, 0)},${n1(e.car.vf * 3.6, 0)}${e.out ? ',out' : ''}`); }); // a second player is in the first of these
   if (heli.live) L.push(`heli=${heli.mode},${spot([...heli.p])}`); if (m.live || m.fw?.live?.length) L.push(`event=${m.fw ? 'fireworks' : m.mode + (m.p ? ',' + spot([...m.p]) : '')}`);
   L.push(`screen=${innerWidth}x${innerHeight}x${n1(devicePixelRatio, 2)}`, `detail=${Math.round(look.px)},${look.view},${lens.q},${look.msaa}`, `fps=${g.fps}`, `on=${device()}`);
   const made = new Date(document.lastModified); if (Date.now() - made > 6e4) L.push(`version=${made.toISOString().slice(0, 16)}`); return L;
@@ -86,7 +85,7 @@ export function reopen(g, q) {
   g.toGrid(); g.start(); if (phase === 'lights') g.lights(); film.grid = phase === 'intro'; film.on = onFilm; lap.demo = onFilm; lap.self = false; if (onFilm && phase !== 'intro') film.look = { kind: 'chase' }; if (phase !== 'ready') race.phase = phase; race.t = +since; pack.on = phase === 'go'; pack.t = num('t', 0); lap.n = Math.max(0, Math.floor(num('run', 0) / trk.L)); $('cap').classList.remove('on');
   for (const e of pack.all) e.car.step(1 / 60); // so that the engine and tyres have readings to show
   const at = num('at', trk.s0), v = num('kmh', 0) / 3.6; pack.put(pack.me, sample(at), num('side', 0), 0); if (nums('car')) car.p = nums('car'); if (nums('turn')) car.q = turned(nums('turn')).toArray(); go(pack.me, v); const gear = num('gear', 1); if (gear > 0 && car.c.gears[gear - 1]) { car.gear = gear; car.ratio = car.c.gears[gear - 1] * car.c.final; car.we = Math.max(car.c.idle, v / car.wh[2].R * car.ratio * 30 / Math.PI) * Math.PI / 30; car.rpm = car.we * 30 / Math.PI; } pack.me.prog = num('run', trk.wrap(at - trk.s0));
-  for (const e of pack.cars) { const name = RIVALS[pack.cars.indexOf(e)][0], a = nums(name); if (!a) continue; const i = sample(a[0]), c = e.car, on = a[0] - i * trk.ds; pack.put(e, i, a[1], 0); c.p[0] += trk.TX[i] * on; c.p[2] += trk.TZ[i] * on; const f = Math.atan2(-c.m[2], -c.m[8]); c.q = new T.Quaternion(...c.q).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), a[2] / deg - f)).toArray(); go(e, a[3] / 3.6); e.prog = pack.me.prog + trk.wrap(e.s - pack.me.s); if (q.get(name).endsWith('out')) e.out = 3; }
+  for (const e of pack.cars) { const name = e.name, a = nums(name); if (!a) continue; const i = sample(a[0]), c = e.car, on = a[0] - i * trk.ds; pack.put(e, i, a[1], 0); c.p[0] += trk.TX[i] * on; c.p[2] += trk.TZ[i] * on; const f = Math.atan2(-c.m[2], -c.m[8]); c.q = new T.Quaternion(...c.q).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), a[2] / deg - f)).toArray(); go(e, a[3] / 3.6); e.prog = pack.me.prog + trk.wrap(e.s - pack.me.s); if (q.get(name).endsWith('out')) e.out = 3; }
   pack.order = [...pack.all].sort((a, b) => b.prog - a.prog); pack.order.forEach((e, i) => { e.pos = i + 1; });
   if (nums('sky')) { sky2.turn = nums('sky')[0]; sky2.names = ''; g.turn(nums('sky')[1]); } if (q.has('clock')) g.now = num('clock'); const d = nums('detail'); if (d) { look.auto = false; [look.px, look.view, lens.q, look.msaa] = d; lens.msaa(d[3]); }
   const n = q.get('from') === '2' ? '2' : ''; if (nums('cam' + n)) g.hold({ p: nums('cam' + n), q: turned(nums('aim' + n)), fov: num('fov' + n, 55) }); g.filmUi(); g.fit();

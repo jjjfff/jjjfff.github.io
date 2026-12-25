@@ -9,17 +9,17 @@ export const RIVALS = [['Wren', 'Red'], ['Idris', 'Yellow'], ['Maeve', 'Blue'], 
 const EDGE = HALF - 1.0, SIDE = 2.2; // how far out a driver will put the car, and the room left beside another
 const RAD = .93; // three circles stand in for the body when cars touch
 
-export function makePack(T, me) {
+export function makePack(T, me, roster = RIVALS) {
   const P = { T, cars: [], all: [], t: 0, on: false, idle: 0, laps: 1, level: 'Pro' }, L = T.L;
   const entry = (car, name, paint, skill) => ({ car, name, paint, skill, prog: 0, s: 0, off: 0, want: 0, done: 0, lap: 0, stuck: 0, seed: skill * 97 % 1, thr: 1, out: 0 });
-  P.me = entry(me, 'You', '', 0); RIVALS.forEach(([n, p], i) => { const c = new Car((x, z, o) => T.ground(x, z, o)); c.rate = 360; P.cars.push(entry(c, n, p, i / 6)); }); P.all = [P.me, ...P.cars];
+  P.me = entry(me, 'You', '', 0); roster.forEach(([n, p], i) => { const c = new Car((x, z, o) => T.ground(x, z, o)); c.rate = 360; P.cars.push(entry(c, n, p, i / 6)); }); P.all = [P.me, ...P.cars];
   P.fit = c => { for (const e of P.cars) e.car.fit(c); }; // everybody races the kind of car you chose
   P.goal = () => (P.laps - 1) * L + T.s1 - T.s0;
 
   const slot = k => { const s = T.s0 - 7 - k * 7.5; return [T.ix(Math.round(s / T.ds)), k % 2 ? 1.75 : -1.75]; };
   P.grid = () => { // the quickest start at the front, you start at the back
-    P.t = 0; P.on = false; P.blast = null; for (const e of P.cars) e.car.tune = !e.human && TUNE[P.level] || null; for (const e of P.all) { e.out = 0; e.crashed = false; } const order = [...P.cars].sort((a, b) => b.skill - a.skill); order.push(P.me);
-    order.forEach((e, k) => { const [i, lat] = slot(k); put(e, i, lat, 0); e.prog = T.wrap(e.s - T.s0); e.done = 0; e.lap = 0; e.off = e.want = lat - T.line[i]; e.stuck = 0; }); rank();
+    P.t = 0; P.on = false; P.blast = null; for (const e of P.cars) e.car.tune = !e.human && (P.lead ? [1.34, 1.12] : TUNE[P.level]) || null; for (const e of P.all) { e.out = 0; e.crashed = false; } const order = [...P.cars].sort((a, b) => b.skill - a.skill); order.push(P.me);
+    order.forEach((e, k) => { const [i, lat] = slot(k); put(e, i, lat, 0); e.prog = T.wrap(e.s - T.s0); e.done = 0; e.lap = 0; e.off = e.want = lat - T.line[i]; e.stuck = 0; }); if (P.lead) { const e = P.cars[0], i = T.ix(Math.round((T.s0 + 14) / T.ds)); put(e, i, 0, 0); e.prog = T.wrap(e.s - T.s0); e.off = e.want = -T.line[i]; } /* Santa has a head start */ rank();
   };
   function put(e, i, lat, v) { e.car.place(T.at(i, lat), Math.atan2(-T.TX[i], -T.TZ[i]), i); T.ground(e.car.p[0], e.car.p[2], e.car.cg); e.s = e.car.cg.s; if (v) { const c = e.car, m = c.m; c.v = [-m[2] * v, -m[5] * v, -m[8] * v]; for (const w of c.wh) w.w = v / w.R; } }
   P.put = put;
@@ -52,7 +52,7 @@ export function makePack(T, me) {
     for (const e of P.cars) { if (e.out) { retire(e, dt); continue; } const c = e.car; c.as.auto = c.as.abs = c.as.tc = c.as.esc = true;
       const self = !e.human || P.human(e, dt, hold); if (e.human) { /* a second player has the wheel */ }
       else if (hold) { c.in.steer = 0; c.in.brake = 1; c.in.hand = 1; c.in.throttle = hold > 1 ? .35 + .3 * Math.max(0, Math.sin(P.idle * (5 + e.seed * 3) + e.seed * 9)) : 0; }
-      else { const f = P.steer(e, dt, undefined, e.done ? 21 : 99); if (P.t < 1.2 + e.seed * .25) f.throttle *= clamp((P.t - e.seed * .22) * 3, 0, 1); Object.assign(c.in, f, { hand: 0 }); if (c.gear < 0) c.shift(1); }
+      else { const f = P.lead ? P.steer(e, dt, ...P.lead(e, dt)) : P.steer(e, dt, undefined, e.done ? 21 : 99); if (P.t < 1.2 + e.seed * .25) f.throttle *= clamp((P.t - e.seed * .22) * 3, 0, 1); Object.assign(c.in, f, { hand: 0 }); if (c.gear < 0) c.shift(1); }
       c.step(dt); T.ground(c.p[0], c.p[2], c.cg);
       if (!hold && !e.boom && !(T.open && e.done)) { const bad = self && c.speed < 2.2 || c.m[4] < .3 || self && Math.abs(c.cg.lat) > HALF + 5 || !isFinite(c.p[0]); e.stuck = bad ? e.stuck + dt : Math.max(0, e.stuck - dt * 2); if (e.stuck > (c.m[4] < .3 ? 1.6 : 3) && clearAt(e)) { const i = T.ix((c.cg.i | 0) + 2); put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; } else if (e.stuck > 8) for (let q = 6; q < 40; q += 3) { const i = T.ix((c.cg.i | 0) + q); if (P.all.some(o => o !== e && o.out !== 3 && Math.abs(T.wrap(o.s - i * T.ds)) < 9)) continue; put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; break; } } }
     P.idle = (P.idle || 0) + dt; P.touch(); track(dt); rank();

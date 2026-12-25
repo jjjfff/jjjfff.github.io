@@ -5,10 +5,20 @@ import { HALF } from './track.js';
 import { makeLandmarks } from './places.js';
 import { makeEvent } from './event.js';
 import { makeTrees } from './trees.js';
-import { L, LK, LKU, SUND, HL, BEAM, share, mix } from './look.js';
+import { makePosts } from './posts.js';
+import { L, LK, LKU, SUND, HL, BEAM, share, mix, XMAS } from './look.js';
+import { makeYule } from './yule.js';
 import { makeWeather } from './weather.js';
 import { drawRoads, gardener, NETROAD } from './junctions.js';
 
+// Snow on everything that faces the sky: roofs, wall tops, boulders and branches. Only materials marked for it take any
+T.ShaderChunk.lights_fragment_begin = `#ifdef SNOWY\n{vec3 sp=cameraPosition+vFogV;
+#ifdef FLAT_SHADED
+vec3 sm=normal;
+#else
+vec3 sm=normalize(vNormal);
+#endif
+float up=(vec4(sm,0.)*viewMatrix).y,sn=sin(sp.x*2.1+sin(sp.z*1.7)*1.3)*sin(sp.z*2.3+sin(sp.x*1.3))*.5+sin(sp.x*7.3+sp.y*3.)*sin(sp.z*6.9)*.25;material.diffuseColor=mix(material.diffuseColor,vec3(.70,.75,.82),smoothstep(SNOWY,SNOWY+.30,up+sn*.13)*.96);}\n#endif\n` + T.ShaderChunk.lights_fragment_begin;
 export const SUN = new T.Vector3(...SUND).normalize(); // the last hour of an August evening, sun low in the south west
 // Street lamps stand where houses line the road, on alternate sides, clear of walls and front doors.
 function streetLamps(D, trk) {
@@ -51,7 +61,7 @@ float sunFar(){return 1.;}
 #endif
 #endif`;
 const farPlace = at => { Object.assign(FAR, at); for (const k of ['shadowmap_pars_fragment', 'lights_fragment_maps']) T.ShaderChunk[k] = T.ShaderChunk[k].replace('FAR_AT', `vec2(${FAR.x}.,${FAR.z}.)`).replace('FAR_SIZE', `vec2(${FAR.w.toFixed(1)},${FAR.h.toFixed(1)})`); }; // each course has its own stretch of country
-function farMap(D, trk, near, H, posts) {
+function farMap(D, trk, near, H, posts, R) {
   const { W: w, H: h } = FAR, sx = FAR.w / w, sz = FAR.h / h, S = new Float32Array(w * h).fill(-200), l = Math.hypot(SUN.x, SUN.z), ux = -SUN.x / l, uz = -SUN.z / l, tan = SUN.y / l;
   const put = (x, z, y) => { const i = Math.round((x - FAR.x) / sx - .5), j = Math.round((z - FAR.z) / sz - .5); if (i < 0 || j < 0 || i >= w || j >= h) return; const k = j * w + i; if (y > S[k]) S[k] = y; };
   { const step = sz / -uz, dx = -ux * step / sx, g = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) g[j * w + i] = near.at(FAR.x + (i + .5) * sx, FAR.z + (j + .5) * sz) - FAR.y; // the hills, swept away from the sun one row at a time
@@ -62,9 +72,12 @@ function farMap(D, trk, near, H, posts) {
   const line = (P, top, at = near.at) => { for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], q = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(q / 2); for (let k = 0; k < n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n, y = at(x, z); beam(x, z, y + top, 0, 1.6, y - .6); } } };
   for (const [t, L] of D.walls) if (t < 3) line(L, t === 2 ? 1.5 : 1.25);
   for (const sd of [-1, 1]) { const ty = sd < 0 ? trk.tl : trk.tr, wd = sd < 0 ? trk.WL : trk.WR; for (let i = 1; i < trk.n; i++) if ((ty[i] === 1 || ty[i] === 2) && ty[i - 1] === ty[i]) line([i - 1, i].map(q => { const p = trk.at(q, sd * wd[q]); return [p[0], p[2]]; }), 1.6, H); } // beside the road the ground is the road's own, and a little is added because so thin a wall is all but lost between the dots of this map
-  const o = new Uint16Array(w * h * 2), hf = T.DataUtils.toHalfFloat, E = new Map(); for (let i = 0; i < S.length; i++) o[i * 2] = hf(S[i]);
-  for (const p of posts) { const a = (p.lx - FAR.x) / sx - .5, b = (p.lz - FAR.z) / sz - .5, q = 9; for (let j = Math.max(0, Math.ceil(b - q)); j <= Math.min(h - 1, b + q); j++) for (let i = Math.max(0, Math.ceil(a - q)); i <= Math.min(w - 1, a + q); i++) { const r2 = ((i - a) * sx) ** 2 + ((j - b) * sz) ** 2, k = j * w + i; E.set(k, (E.get(k) || 0) + (55 / (55 + r2)) ** 1.5 * smooth(27, 14, Math.sqrt(r2))); } } // the pools of light under the street lamps share the map
-  for (const [k, v] of E) o[k * 2 + 1] = hf(v * 5); const t = new T.DataTexture(o, w, h, T.RGFormat, T.HalfFloatType); t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; for (const k in T.ShaderLib) if (T.ShaderLib[k].uniforms?.directionalShadowMap) T.ShaderLib[k].uniforms.uFar = { value: t }; return S;
+  const o = new Uint16Array(w * h * 2), hf = T.DataUtils.toHalfFloat, q = 9; for (let i = 0; i < S.length; i++) o[i * 2] = hf(S[i]);
+  // the pools of light under the street lamps share the map. A lamp that is knocked down has its own small square of it worked out again
+  const spots = posts.map(p => ({ a: (p.lx - FAR.x) / sx - .5, b: (p.lz - FAR.z) / sz - .5, k: 1 })), side = 2 * q + 1, bit = new T.DataTexture(new Uint16Array(side * side * 2), side, side, T.RGFormat, T.HalfFloatType), at = new T.Vector2();
+  const fill = s => { at.set(Math.min(w - side, Math.max(0, Math.ceil(s.a - q))), Math.min(h - side, Math.max(0, Math.ceil(s.b - q)))); const L = spots.filter(e => e.k > 0 && Math.abs(e.a - s.a) < side && Math.abs(e.b - s.b) < side), B = bit.image.data; for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) { let v = 0; for (const e of L) { const r2 = ((i + at.x - e.a) * sx) ** 2 + ((j + at.y - e.b) * sz) ** 2; v += e.k * (55 / (55 + r2)) ** 1.5 * smooth(27, 14, Math.sqrt(r2)); } const c = ((j + at.y) * w + i + at.x) * 2, n = (j * side + i) * 2; o[c + 1] = B[n + 1] = hf(v * 5); B[n] = o[c]; } };
+  spots.forEach(fill); const t = new T.DataTexture(o, w, h, T.RGFormat, T.HalfFloatType); t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true; for (const k in T.ShaderLib) if (T.ShaderLib[k].uniforms?.directionalShadowMap) T.ShaderLib[k].uniforms.uFar = { value: t };
+  return { S, pool: (id, k) => { spots[id].k = k; fill(spots[id]); R.copyTextureToTexture(bit, t, null, at); } };
 }
 // Your own headlights throw real shadows once the sun has gone. The picture of what they reach is drawn in place of the sun's, so it costs no more than daylight does.
 const depthMap = (w, h) => { const t = new T.DepthTexture(w, h, T.UnsignedIntType); t.compareFunction = T.LessEqualCompare; t.minFilter = t.magFilter = T.LinearFilter; t.clone = () => t; return t; }; // the graphics card compares and softens four spots per lookup by itself, which costs a fifth of doing it in the shader
@@ -136,7 +149,7 @@ export function makeSolids(list) {
 }
 
 export async function makeWorld(R, scene, trk, step, land) {
-  farPlace(trk.C.far);
+  farPlace(trk.C.far); const before = new Set(scene.children), SNOW = XMAS.on;
   const { n, ds, X, Z, TX, TZ, WL, WR, K } = trk, NET = !!trk.net, s0 = NET ? 9e6 : trk.s0, s1 = NET ? 1e7 : trk.s1, { D, near, far } = land, noise = noiseTex(), W = { update: [] }, H = trk.H; W.H = H;
   // how far a spot is from the edge of the tarmac, below nothing when it is on the road
   const beside = (x, z) => { const q = trk.near(x, z); return q < 0 ? 99 : Math.abs(trk.where(x, z, q).lat) - HALF; };
@@ -168,7 +181,7 @@ export async function makeWorld(R, scene, trk, step, land) {
   dome.frustumCulled = false; dome.renderOrder = -5; scene.add(dome); W.dome = dome;
   { // reflections for the car: the same sky over moorland and road
     const s = new T.Scene(), d2 = new T.Mesh(new T.SphereGeometry(100, 48, 24), new T.ShaderMaterial({ uniforms: share({ S: { value: eq.texture }, N: { value: noise } }), side: T.BackSide, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 d;uniform sampler2D N;${CSUN}${HAZE}${SKY}void main(){vec3 q=normalize(d);float a=atan(q.z,q.x);float ridge=.01+.07*texture2D(N,vec2(a*.05,.3)).b;vec3 c=skyT(q);c+=uLK[7].xyz*smoothstep(.994,.9985,dot(q,uSun));vec3 g=mix(vec3(.10,.07,.04),vec3(.055,.038,.04),texture2D(N,vec2(a*.08,q.y*.3)).b)*uLK[5].w;if(q.y<ridge)c=mix(g,haze(q)*.6,.3);if(q.y<-.03)c=mix(c,vec3(.085,.083,.082)*uLK[5].w,smoothstep(-.03,-.25,q.y));gl_FragColor=vec4(c,1.);}` }));
+      fragmentShader: `varying vec3 d;uniform sampler2D N;${CSUN}${HAZE}${SKY}void main(){vec3 q=normalize(d);float a=atan(q.z,q.x);float ridge=.01+.07*texture2D(N,vec2(a*.05,.3)).b;vec3 c=skyT(q);c+=uLK[7].xyz*smoothstep(.994,.9985,dot(q,uSun));vec3 g=mix(${SNOW ? 'vec3(.42,.46,.54),vec3(.30,.34,.42)' : 'vec3(.10,.07,.04),vec3(.055,.038,.04)'},texture2D(N,vec2(a*.08,q.y*.3)).b)*uLK[5].w;if(q.y<ridge)c=mix(g,haze(q)*.6,.3);if(q.y<-.03)c=mix(c,vec3(${SNOW ? '.40,.43,.49' : '.085,.083,.082'})*uLK[5].w,smoothstep(-.03,-.25,q.y));gl_FragColor=vec4(c,1.);}` }));
     s.add(d2); const pm = new T.PMREMGenerator(R), envs = new Map(), U = { A: { value: null }, B: { value: null }, k: { value: 0 } }; let env = null, blend = null, was = '';
     const envOf = k => { if (!envs.has(k)) { const { a, b, t } = L; mix(k, k, 0); drawSky(eq); envs.set(k, pm.fromScene(s, 0, 1, 200, { size: 256 }).texture); mix(a, b, t); } return envs.get(k); };
     W.prep = names => { for (const k of envs.keys()) if (!names.includes(k)) { envs.get(k).renderTarget?.dispose(); envs.delete(k); } for (const k of names) envOf(k); was = ''; };
@@ -188,7 +201,7 @@ export async function makeWorld(R, scene, trk, step, land) {
     W.treeNear = (x, z, r) => D.trees.some(t => Math.abs(t[0] - x) < r && Math.abs(t[1] - z) < r);
     W.shade = (x, z) => { const i = Math.round((x - near.x0) / 8), j = Math.round((z - near.z0) / 8); return i < 0 || j < 0 || i >= LW || j >= LH ? 1 : sh[j * LW + i]; };
     for (let j = 0; j < LH; j++) for (let i = 0; i < LW; i++) { const k = j * LW + i, gx = (hh[j * LW + Math.min(LW - 1, i + 1)] - hh[j * LW + Math.max(0, i - 1)]) / 16, gz = (hh[Math.min(LH - 1, j + 1) * LW + i] - hh[Math.max(0, j - 1) * LW + i]) / 16, q = 1 / Math.hypot(gx, 1, gz); shp[k * 4] = 127.5 - gx * q * 127; shp[k * 4 + 1] = 127.5 - gz * q * 127; shp[k * 4 + 2] = sh[k] * 255; shp[k * 4 + 3] = near.c[k] === 5 ? 255 : 0; } }
-  { const t0 = performance.now(); W.lampPosts = streetLamps(D, trk); W.farS = farMap(D, trk, near, H, W.lampPosts); W.farMs = performance.now() - t0; }
+  { const t0 = performance.now(); W.lampPosts = streetLamps(D, trk); const far = farMap(D, trk, near, H, W.lampPosts, R); W.farS = far.S; W.pool = far.pool; W.farMs = performance.now() - t0; }
   const dtex = (d, w, h) => { const t = new T.DataTexture(d, w, h); t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
   const [PX, PZ, PS, pw, ph, SW, SH] = trk.C.paint, pc = document.createElement('canvas'); pc.width = pw; pc.height = ph;
   { const g = pc.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, pw, ph); g.setTransform(1 / PS, 0, 0, 1 / PS, -PX / PS, -PZ / PS); g.lineJoin = g.lineCap = 'round'; g.globalCompositeOperation = 'lighter';
@@ -199,7 +212,7 @@ export async function makeWorld(R, scene, trk, step, land) {
   const sd2 = sc.getContext('2d').getImageData(0, 0, SW, SH).data; W.treeShade = (x, z) => { const i = Math.round((x - PX) * SW / (pw * PS)), j = Math.round((z - PZ) * SW / (pw * PS)); return i < 0 || j < 0 || i >= SW || j >= SH ? 1 : sd2[(j * SW + i) * 4] / 255; };
   const paint = new T.CanvasTexture(pc); paint.flipY = false; paint.anisotropy = 4;
   const LU = { N: { value: noise }, CV: { value: dtex(cov, LW, LH) }, SH: { value: dtex(shp, LW, LH) }, PT: { value: paint }, P: { value: P } };
-  const LANDF = `varying vec3 vW;uniform sampler2D N,CV,SH,PT;${PHOTO}float gShade,gBump,gH=0.,gPv=0.,gN2=0.;vec3 gN;
+  const LANDF = `varying vec3 vW;uniform sampler2D N,CV,SH,PT;${PHOTO}float gShade,gBump,gH=0.,gPv=0.,gN2=0.,gSnow=0.;vec3 gN;
     vec3 landCol(vec3 p,float dist){
       vec4 a=texture2D(N,p.xz*.29),b=texture2D(N,p.xz*.041),c=texture2D(N,p.xz*.0067),e=texture2D(N,p.xz*.0011+.37);
       vec2 w=(vec2(b.g,b.a)-.5)*22.+(vec2(c.g,c.a)-.5)*34.;gN2=b.g*.215+a.r*.02*smoothstep(90.,8.,dist);
@@ -215,14 +228,16 @@ export async function makeWorld(R, scene, trk, step, land) {
       if(dist<260.){float wl=clamp(k.r+k.g+k.b+k.a,0.,1.);vec4 d1=ph(p.xz*.47,1.),d2=ph(p.xz*.31+b.rg*.05,2.);vec3 dt=mix(d1.rgb,d2.rgb,wl)*4.55;float hh=mix(d1.a,d2.a,wl);if(dist<30.){vec4 f1=ph(p.zx*1.31+.37,1.);dt*=mix(vec3(1.),f1.rgb*4.2*(.55+.9*f1.a),smoothstep(30.,6.,dist)*.65);hh+=(f1.a-.5)*.35*smoothstep(30.,6.,dist);}gH=hh;dt*=mix(1.,.55+1.35*hh,smoothstep(130.,20.,dist));dt=mix(dt,dt*dt*.8+.12,.55);col*=mix(dt,vec3(1.),smoothstep(150.,260.,dist));}col*=mix(vec3(1.),ph(p.zx*.083,2.).rgb*4.55,.55);
       gBump=(k.r*1.+k.g*.6+k.b*2.2+k.a*.8+.15);
       vec4 pt=texture2D(PT,(p.xz-vec2(${PX}.,${PZ}.))/vec2(${(pw * PS).toFixed(1)},${(ph * PS).toFixed(1)}));if(p.x<${PX}.||p.x>${(PX + pw * PS).toFixed(1)}||p.z<${PZ}.||p.z>${(PZ + ph * PS).toFixed(1)})pt=vec4(0.);
-      float n2=(b.g-.5)*.25+(a.g-.5)*.2;col=mix(col,vec3(.028,.030,.026)+vec3(.10,.12,.15)*.35,smoothstep(.42,.62,pt.b+n2));col=mix(col,vec3(.215,.180,.130)*(.6+g*.8),smoothstep(.4,.6,pt.g+n2));col=mix(col,vec3(.090,.086,.082)*(.6+g*.8),smoothstep(.42,.56,pt.r+n2*.5));gPv=smoothstep(.2,.5,pt.r+pt.g+pt.b);gBump*=1.-gPv;if(gPv<.5&&dist<900.){vec4 m1=ph(p.xz*.061+b.gr*.05,2.);col*=mix(1.,(.52+1.15*m1.a),smoothstep(900.,250.,dist)*smoothstep(12.,60.,dist)*.8);}
+      float n2=(b.g-.5)*.25+(a.g-.5)*.2;col=mix(col,vec3(.028,.030,.026)+vec3(.10,.12,.15)*.35,smoothstep(.42,.62,pt.b+n2));col=mix(col,vec3(.215,.180,.130)*(.6+g*.8),smoothstep(.4,.6,pt.g+n2));col=mix(col,vec3(.090,.086,.082)*(.6+g*.8),smoothstep(.42,.56,pt.r+n2*.5));gPv=smoothstep(.2,.5,pt.r+pt.g+pt.b);gBump*=1.-gPv;${SNOW ? 'gSnow=1.;' : ''}if(gPv<.5&&dist<900.){vec4 m1=ph(p.xz*.061+b.gr*.05,2.);col*=mix(1.,(.52+1.15*m1.a),smoothstep(900.,250.,dist)*smoothstep(12.,60.,dist)*.8);}
+      ${SNOW ? `{float thin=clamp(k.r*.55+k.b*.95+k.a*.5+k.g*.25,0.,1.),far=smoothstep(60.,420.,dist),poke=g*.55+b.g*.35+c.g*.25+a.r*.12*smoothstep(60.,10.,dist);float cov=1.-smoothstep(.80,1.02,poke*.85+thin*.34)*mix(.85,.45,far)*step(.02,thin);cov*=1.-smoothstep(.42,.62,pt.b+n2)*.7;cov*=1.-smoothstep(.42,.56,pt.r+n2*.5)*smoothstep(.35,.7,a.g)*.45;cov=mix(cov,cov*(1.-k.b*.45),far);
+      vec3 sn=vec3(.735,.785,.865)*(.90+.16*smoothstep(.3,.7,b.g*.6+c.b*.4))*(1.-.05*(a.r-.5)*smoothstep(50.,8.,dist));col=mix(col*.75,sn,cov);gSnow=cov;gBump=mix(gBump*.8,.20+.18*thin,cov);gH*=1.-cov*.8;}` : ''}
       return col;}`;
   const nrm = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `
       {float nd=length(vFogV);vec3 wn=normalize((vec4(normal,0.)*viewMatrix).xyz);if(uLod>.5&&dot(gN,gN)>.1)wn=normalize(mix(gN,wn,.15));
       
       normal=normalize((viewMatrix*vec4(wn,0.)).xyz);if(nd<700.)normal=bumpN(normal,gN2*gBump+gH*.11*smoothstep(34.,8.,nd)*(1.-gPv),smoothstep(700.,120.,nd));}`).replace('#include <lights_fragment_begin>', 'float keep=gShade;\n#include <lights_fragment_begin>\nreflectedLight.directDiffuse*=keep;'); };
-  const landMat = lod => dress(new T.MeshPhongMaterial({ shininess: 0, specular: 0 }), { ...LU, uLod: { value: lod } }, ['varying vec3 vW;varying float vUp;', 'vW=position;vUp=normal.y;'], 'uniform float uLod;varying float vUp;' + LANDF, `diffuseColor.rgb=landCol(vW,length(vFogV))*(1.-.28*uLK[3].x);
-      {float up=uLod>.5&&dot(gN,gN)>.1?gN.y:vUp;if(up<.95){vec4 r=texture2D(N,vec2(vW.x+vW.z,vW.y*2.6)*.045);vec3 rock=ph(vec2(vW.x+vW.z,vW.y*1.4)*.19,3.).rgb*(.55+r.g*.9);diffuseColor.rgb=mix(diffuseColor.rgb,rock,smoothstep(.83,.66,up+(r.b-.5)*.2));}}`, nrm);
+  const landMat = lod => dress(new T.MeshPhongMaterial({ shininess: 0, specular: 0 }), { ...LU, uLod: { value: lod } }, ['varying vec3 vW;varying float vUp;', 'vW=position;vUp=normal.y;'], 'uniform float uLod;varying float vUp;' + LANDF, `diffuseColor.rgb=landCol(vW,length(vFogV))*(1.-.28*uLK[3].x${SNOW ? '*(1.-gSnow)' : ''});
+      {float up=uLod>.5&&dot(gN,gN)>.1?gN.y:vUp;if(up<.95){vec4 r=texture2D(N,vec2(vW.x+vW.z,vW.y*2.6)*.045);vec3 rock=ph(vec2(vW.x+vW.z,vW.y*1.4)*.19,3.).rgb*(.55+r.g*.9);diffuseColor.rgb=mix(diffuseColor.rgb,rock,smoothstep(${SNOW ? '.74,.56' : '.83,.66'},up+(r.b-.5)*.2));}}`, nrm);
   const LMF = landMat(1), LMN = landMat(0);
 
   // ---------- hills in tiles, finer near the road
@@ -250,7 +265,7 @@ export async function makeWorld(R, scene, trk, step, land) {
   const strip = (stations, i0, i1, stp, make) => { const P = [], A = [], I = []; let rows = 0; for (let q = i0; ; q += stp) { if (q > i1) q = i1; for (let k = 0; k < stations; k++) { const v = make(q, k); P.push(v[0], v[1], v[2]); A.push(v[3] || 0, v[4] || 0, v[5] || 0); } rows++; if (q >= i1) break; } for (let r = 0; r < rows - 1; r++) for (let k = 0; k < stations - 1; k++) { const a = r * stations + k, b = a + 1, c = a + stations, d = c + 1; I.push(a, b, c, b, d, c); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('aux', new T.Float32BufferAttribute(A, 3)); g.setIndex(I); g.computeVertexNormals(); return g; };
   const CH = 90, sect = f => { for (let i = 0; i < n; i += CH) f(i, Math.min(n, i + CH)); }, ix = trk.ix;
   const AUX = ['attribute vec3 aux;varying vec3 vA;', 'vA=aux;'];
-  const ROADV = NET ? 'attribute vec3 aux,mth;varying vec3 vA,vM;varying vec3 vW;' : 'attribute vec3 aux;varying vec3 vA;varying vec3 vW;', roadMat = dress(new T.MeshStandardMaterial({ color: '#ffffff', roughness: .86, metalness: 0, envMapIntensity: 1 }), { ...LU }, [ROADV, NET ? 'vA=aux;vM=mth;vW=position;' : 'vA=aux;vW=position;'], `varying vec3 vA,vW;${NET ? 'varying vec3 vM;' : ''}uniform sampler2D N,SH;${PHOTO}float wet,gShade,damp,gVerge,wetA=0.;vec4 rp;
+  const ROADV = NET ? 'attribute vec3 aux,mth;varying vec3 vA,vM;varying vec3 vW;' : 'attribute vec3 aux;varying vec3 vA;varying vec3 vW;', roadMat = dress(new T.MeshStandardMaterial({ color: '#ffffff', roughness: .86, metalness: 0, envMapIntensity: 1 }), { ...LU }, [ROADV, NET ? 'vA=aux;vM=mth;vW=position;' : 'vA=aux;vW=position;'], `varying vec3 vA,vW;${NET ? 'varying vec3 vM;' : ''}uniform sampler2D N,SH;${PHOTO}float wet,gShade,damp,gVerge,wetA=0.,gSn=0.;vec4 rp;
       float band(float x,float c,float w){float f=fwidth(x)+.004;return smoothstep(w+f,w-f,abs(x-c))*clamp(w*2./f,0.,1.);}`, (NET ? NETROAD : q => q)(`
       float L=vA.x,s=vA.y;vec2 q=vec2(L,s);vec4 a=texture2D(N,q*.62),b=texture2D(N,q*vec2(.12,.035)),c=texture2D(N,q*vec2(.021,.0061));gShade=texture2D(SH,(vW.xz-vec2(${(near.x0 - 4).toFixed(1)},${(near.z0 - 4).toFixed(1)}))/vec2(${(LW * 8).toFixed(1)},${(LH * 8).toFixed(1)})).b;
       rp=ph(q*1.05,0.);vec4 rp2=ph(q*.23+.3,0.);float grain=rp.a;vec3 col=vec3(.108,.105,.099)*mix(vec3(1.),rp.rgb*4.55,.62)*(.80+b.g*.42)*mix(1.,rp2.g*4.55,.42);col*=.84+.32*c.b;
@@ -264,8 +279,10 @@ export async function makeWorld(R, scene, trk, step, land) {
       if(abs(s-${s1.toFixed(1)})<.8){float q=mod(floor(L/.4)+floor((s-${s1.toFixed(1)})/.4),2.);col=mix(vec3(.02),vec3(.42,.41,.39),q)*(.7+grain*.5);m=0.;}
       if(abs(s-${s0.toFixed(1)})<.22)m=1.;{float u=(${s0.toFixed(1)}-4.3-s)/7.5,k=floor(u+.5);if(u>-.2&&k<7.5&&k>=0.){float side=mod(k,2.)>.5?1.75:-1.75,ds=(u-k)*7.5;if(abs(ds)<.07&&abs(L-side)<1.05||abs(abs(L-side)-1.05)<.07&&ds>-.07&&ds<1.3)m=1.;}}
       col=mix(col,vec3(.46,.45,.42)*(.75+grain*.35),clamp(m,0.,1.)*wear);{float pud=texture2D(N,vec2(L*.055+.3,s*.021)).g*.62+c.g*.38;float low=exp(-pow(l1-.75,2.)*5.)*.05+smoothstep(2.7,3.5,abs(L))*.05;damp=smoothstep(.65,.70,pud+low+(a.g-.5)*.05);pud+=uLK[3].x*.13;float film=max(smoothstep(.57,.68,pud+low),clamp(uLK[3].x*1.6-.3,0.,1.));col*=1.-.42*film;wet=mix(1.-.18*exp(-l1*l1*3.),.62,film);wet=mix(wet,.07,damp);wet=mix(wet,.30,film*.8*(1.-damp)*smoothstep(.45,.75,uLK[3].x));wet=mix(wet,1.16,gVerge);wetA=(film*uLK[3].x*.55*(.7+.5*rp.a)+damp*.6)*(1.-gVerge);}
+      ${SNOW ? `{float lt=${NET ? 'jp?1.:' : ''}abs(l1-.75),wob=(b.g-.5)*.34+(c.g-.5)*.22+(a.g-.5)*.10;float tr=(1.-smoothstep(.20,.52,lt+wob))*(1.-smoothstep(2.75,3.05,abs(L)));float gr=.5+.5*a.a;float sn=1.-tr*(.70+.22*smoothstep(.35,.6,c.g+b.g*.3));sn=max(sn,smoothstep(.62,.80,c.b*.55+b.r*.25+a.g*.25));
+      vec3 sc=mix(vec3(.50,.545,.62),vec3(.73,.78,.86),smoothstep(.25,.75,sn*.6+b.g*.5))*(.90+.18*a.g)*(.94+.10*gr);sc=mix(sc,vec3(.665,.715,.80)*(.92+.16*b.g),gVerge);col=mix(col*.80,sc,sn);wet=mix(wet,1.12,sn);wetA*=1.-sn;damp*=1.-sn;gSn=sn;}` : ''}
       diffuseColor.rgb=col;`), s => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a=1.+wetA;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness*wet;').replace('#include <normal_fragment_maps>', `
-      {float nd=length(vFogV);if(nd<70.){vec2 e=vec2(.0035,0.);vec2 g2=vec2(ph(q*1.05+e.xy,0.).a-rp.a,ph(q*1.05+e.yx,0.).a-rp.a)*.45*(1.-damp)*smoothstep(70.,5.,nd);normal=normalize(normal+(viewMatrix*vec4(g2.x,0.,g2.y,0.)).xyz);}}`).replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse*=gShade;reflectedLight.directSpecular*=gShade;'); });
+      {float nd=length(vFogV);if(nd<70.){vec2 e=vec2(.0035,0.);vec2 g2=vec2(ph(q*1.05+e.xy,0.).a-rp.a,ph(q*1.05+e.yx,0.).a-rp.a)*.45*(1.-damp)*(1.-gSn*.6)*smoothstep(70.,5.,nd);normal=normalize(normal+(viewMatrix*vec4(g2.x,0.,g2.y,0.)).xyz);}}`).replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse*=gShade;reflectedLight.directSpecular*=gShade;'); });
   const lat5 = [-HALF - .1, -2.8, -1.2, 0, 1.2, 2.8, HALF + .1];
   if (NET) W.net = drawRoads({ scene, trk, near, sW, roadMat, landMat: LMN }); else {
   sect((a, b) => { const m = new T.Mesh(strip(7, a, b, 1, (i, k) => [...trk.at(i, lat5[k], .004), lat5[k], i * ds, Math.abs(K[ix(i)]) > 1 / 240 ? 1 : 0]), roadMat); m.receiveShadow = true; scene.add(m); });
@@ -309,7 +326,8 @@ export async function makeWorld(R, scene, trk, step, land) {
       {vec3 o=vec3(0.);\n#ifdef USE_INSTANCING\no=instanceMatrix[3].xyz;\n#endif
       float g=.5+.5*sin(uT*.55+o.x*.021+o.z*.017),w=sin(uT*${trees ? '1.7' : '3.1'}+o.x*.37+o.z*.29+position.y*.35)*.6+sin(uT*${trees ? '3.9' : '6.7'}+position.x*1.3+o.z)*.4;transformed.xz+=vec2(.8,.6)*w*g*${trees ? '.0011*position.y*position.y' : '.11*position.y'};
       float fd=distance(o,cameraPosition);${trees ? 'vL=vec2(smoothstep(uL.x,uL.y,fd),smoothstep(uL.z,uL.w,fd));if(vL.x<=0.||vL.y>=1.)transformed*=0.;' : 'transformed*=1.-smoothstep(uG*.66,uG*.97,fd);'}}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + (trees ? 'varying vec2 vL;' : '') + PHOTO).replace('#include <map_fragment>', `${trees ? 'if(vL.x<1.||vL.y>0.){float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(n>=vL.x||n<vL.y)discard;}' : ''}vec2 q=vMapUv,dx=dFdx(q*vec2(2048.,1024.)),dy=dFdy(q*vec2(2048.,1024.));if(q.x>5.){float k=floor(q.x/10.);diffuseColor.rgb*=ph(vec2(q.x-k*10.,q.y),7.+k).rgb*1.25;}else{vec4 c=texture2D(map,q);c.a*=1.+max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))))*.22;diffuseColor*=c;${trees ? '' : 'diffuseColor.rgb*=mix(.30,1.18,smoothstep(0.,.40,q.y));'}}`); }; return m; };
+    if (SNOW && !trees && id !== 'hedge') s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{float ly=dot(diffuseColor.rgb,vec3(.3,.45,.25));diffuseColor.rgb=mix(vec3(1.02,1.,.97)*ly,diffuseColor.rgb,.22);}');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + (trees ? 'varying vec2 vL;' : '') + PHOTO).replace('#include <map_fragment>', `${trees ? 'if(vL.x<1.||vL.y>0.){float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(n>=vL.x||n<vL.y)discard;}' : ''}vec2 q=vMapUv,dx=dFdx(q*vec2(2048.,1024.)),dy=dFdy(q*vec2(2048.,1024.));${SNOW && id !== 'tuft' && id !== 'blade' ? 'bool pine=q.x>.75&&q.x<5.;' : ''}if(q.x>5.){float k=floor(q.x/10.);diffuseColor.rgb*=ph(vec2(q.x-k*10.,q.y),7.+k).rgb*1.25;}else{vec4 c=texture2D(map,q);c.a*=1.+max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))))*.22;diffuseColor*=c;${trees ? '' : 'diffuseColor.rgb*=mix(.30,1.18,smoothstep(0.,.40,q.y));'}${!SNOW ? '' : trees ? 'if(!pine){float lm=dot(diffuseColor.rgb,vec3(.3,.5,.2));diffuseColor.rgb=vec3(1.25,.70,.36)*lm;}' : id === 'hedge' ? '' : 'float ql=fract(q.y*2.);float lm=dot(diffuseColor.rgb,vec3(.3,.5,.2));diffuseColor.rgb=mix(vec3(1.2,.86,.52)*lm*1.2,vec3(.66,.71,.79),smoothstep(.10,.62,ql)*.86);'}}`); }; if (SNOW && (trees || id === 'hedge')) m.defines = { SNOWY: '.12' }; return m; };
   const LV = [0, 1, 2].map(() => ({ value: new T.Vector4(-2, -1, 1e6, 2e6) })), treeMats = LV.map(u => plantMat('tree', true, u)), treeMat = treeMats[0], LEAFM = plantMat('hedge', false), tuftM = plantMat('tuft', false); LEAFM.vertexColors = false;
   const cell = k => [k % 4 * .25, k < 4 ? .5 : 0];
   // a leafy card: list entries are [x, y, z, size, yaw, light, cx, cy, cz], where c is the middle of the clump it belongs to
@@ -373,14 +391,17 @@ export async function makeWorld(R, scene, trk, step, land) {
   const solids = makeLandmarks({ T, scene, trk, D, near, H, noise, P, PHOTO, BUMP, inst, dress, canvas, rnd, vn, wallMat, rockMat, W, SKY: eq.texture });
   const posts2 = makeEvent({ T, scene, trk, H, noise, inst, dress, canvas, rnd, W, side: D.side, roadMat, solids });
   { // the lamp posts themselves, with a head that glows
-    const c = (r0, r1, h, x, y, z) => new T.CylinderGeometry(r1, r0, h, 7).translate(x, y, z), L = W.lampPosts.map(p => [p.x, H(p.x, p.z), p.z, Math.atan2(-p.nz, p.nx)]), turn = (o, e) => { o.rotation.y = e[3]; };
+    const c = (r0, r1, h, x, y, z) => new T.CylinderGeometry(r1, r0, h, 7).translate(x, y, z), L = W.lampPosts.map((p, i) => [p.x, H(p.x, p.z), p.z, Math.atan2(-p.nz, p.nx), i]), turn = (o, e) => { o.rotation.y = e[3]; };
     // The arm is one bent pipe that starts inside the top of the post and ends inside the lamp housing, so neither joint can show a gap.
     const V = (x, y) => new T.Vector3(x, y, 0), arm = new T.TubeGeometry(new T.CubicBezierCurve3(V(0, 4.9), V(0, 5.62), V(.3, 5.68), V(1.1, 5.685)), 10, .032, 7);
     const post = mergeGeometries([c(.085, .085, 1.1, 0, .35, 0), c(.085, .05, .1, 0, .95, 0), c(.05, .036, 4.2, 0, 2.9, 0), arm, new T.BoxGeometry(.52, .09, .20).translate(1.3, 5.68, 0)]), head = new T.BoxGeometry(.40, .03, .15).translate(1.3, 5.62, 0), lit = W.lampM = new T.MeshBasicMaterial({ color: '#000' });
-    inst(scene, post, new T.MeshLambertMaterial({ color: '#2b302e' }), L, turn, true, 420); inst(scene, head, lit, L, turn, false, 420); }
-  W.solid = makeSolids([...solids, ...W.lampPosts.map(p => [p.x, p.z, .09, H(p.x, p.z) + 5]), ...posts2, ...D.trees.map(([x, z, k, s], id) => [x, z, [.34, .22, .13, .20][k] * s, H(x, z) + 4, W.trees.all[id]])]);
+    const poles = inst(scene, post, new T.MeshLambertMaterial({ color: '#2b302e' }), L, turn, true, 420, true), heads = inst(scene, head, lit, L, turn, false, 420, true);
+    W.posts = makePosts({ scene, H, solid: (x, z) => W.solid(x, z), list: W.lampPosts, poles, heads, pool: W.pool }); W.posts.onDrop = id => W.yule?.drop(id); W.posts.onStand = () => W.yule?.mend(); }
+  if (SNOW) makeYule({ scene, trk, H, W, homes: W.homes, solids });
+  W.solid = makeSolids([...solids, ...W.lampPosts.map((p, i) => [p.x, p.z, .09, H(p.x, p.z) + 5, W.posts.all[i]]), ...posts2, ...D.trees.map(([x, z, k, s], id) => [x, z, [.34, .22, .13, .20][k] * s, H(x, z) + 4, W.trees.all[id]])]);
   await step(.97);
 
+  if (SNOW) { const done = new Set([LMF, LMN, roadMat, tuftM]); for (const c of scene.children) if (!before.has(c)) c.traverse(o => { if (!o.isMesh) return; for (const m of [o.material].flat()) if (!done.has(m)) { done.add(m); if ((m.isMeshLambertMaterial || m.isMeshStandardMaterial) && !m.defines?.SNOWY && !/tuft|blade/.test(m.customProgramCacheKey?.() || '')) { m.defines = { ...m.defines, SNOWY: '.50' }; m.needsUpdate = true; } } }); }
   const box = new T.Vector3(); let lastS = 1, eye = 1;
   // the one-way course has long straight views, so things too small to see from far off are left out there: posts, then verges, then walls
   const thin = []; if (trk.open || trk.C.big || PHONE) { const own = new Set([...W.tiles, ...wide.map(b => b[0])]); for (const o of scene.children) { if (!o.isMesh || own.has(o)) continue; const c = o.isInstancedMesh && o.material.color?.getHexString(), far = c === '6b5b48' || c === '6f7475' ? 900 : o.material === LMN ? 1500 : o.material === wallMat ? 2400 : NET && o.material === roadMat ? 3200 : 0; if (!far) continue; if (!o.isInstancedMesh && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const s = o.isInstancedMesh ? o.boundingSphere : o.geometry.boundingSphere; thin.push([o, s.center, s.radius + far]); } }
