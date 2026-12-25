@@ -28,10 +28,10 @@ export function mix(a, b, t) {
 mix('film', 'film', 0);
 export const at = (turn, p) => { let i = 1; while (i < turn.length - 1 && p > turn[i][0]) i++; const [x, a] = turn[i - 1], [y, b] = turn[i], t = Math.min(1, Math.max(0, (p - x) / (y - x))); return a === b || t >= 1 ? [b, b, 0] : [a, b, t * t * (3 - 2 * t)]; };
 export const share = u => { u.uLK = { value: LK }; u.uHL = { value: HL }; return u; };
-// Car lamps: for four cars, where the lamps are and which way they point. Every surface, the rain, the spray and the air read the same list, with no extra lights in the scene.
+// Car lamps: for four cars, where the headlamps are and how strong, then which way they point and how strong the tail lamps are. Every surface, the rain, the spray and the air read the same list, with no extra lights in the scene.
 export const HL = new Float32Array(40); HL.fill(1e-6); // the last eight are the helicopter's searchlight: place and strength, direction and how far it reaches
 export const BEAM = `uniform vec4 uHL[10];
 vec3 searchAt(vec3 w){if(uHL[8].w<1.)return vec3(0.);vec3 d=w-uHL[8].xyz;float r=length(d),c=dot(d/r,uHL[9].xyz);return vec3(.90,.96,1.)*uHL[8].w*smoothstep(.9945,.9968,c)*(.75+.5*smoothstep(.996,.9998,c))*smoothstep(1.7,1.15,r/uHL[9].w)/(r*r+60.);}
 float beam(vec3 u,vec3 f){float h=dot(normalize(u.xz+1e-5),normalize(f.xz)),v=u.y-f.y;float side=smoothstep(.70,.985,h);return side*(exp(-pow((v+.012)/.050,2.))*1.5+.30*smoothstep(.02,-.05,v)+.012)+smoothstep(.985,.9995,h)*exp(-pow((v+.004)/.035,2.))*2.6;}
-vec3 lampAt(int i,vec3 d){vec3 f=uHL[i*2+1].xyz;float I=uHL[i*2].w;if(I<.01)return vec3(0.);float r2=dot(d,d),r=sqrt(r2);vec3 u=d/r;float c=dot(u,f);if(c>.4)return vec3(1.,.93,.82)*I*beam(u,f)*smoothstep(150.,60.,r)/(r2+70.);
-  vec3 e=d+f*4.3;float q=dot(e,e);float b=-dot(e/sqrt(q),f);return b>0.?vec3(1.,.045,.02)*I*(.0022+.009*uHL[i*2+1].w)*b/(q+1.6)*smoothstep(14.,3.,sqrt(q)):vec3(0.);}`;
+vec3 lampAt(int i,vec3 d){vec3 f=uHL[i*2+1].xyz;float I=uHL[i*2].w,B=uHL[i*2+1].w;if(I+B<.01)return vec3(0.);float r2=dot(d,d),r=sqrt(r2);vec3 u=d/r;float c=dot(u,f);if(c>.4)return vec3(1.,.93,.82)*I*beam(u,f)*smoothstep(150.,60.,r)/(r2+70.);
+  vec3 e=d+f*4.3;float q=dot(e,e);float b=-dot(e/sqrt(q),f);return b>0.?vec3(1.,.045,.02)*B*b/(q+1.6)*smoothstep(14.,3.,sqrt(q)):vec3(0.);}`;

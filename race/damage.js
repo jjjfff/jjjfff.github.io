@@ -49,7 +49,7 @@ export function makeDamage({ table }) {
     const e = { car, model, meshes, u: o.u || {}, still: o.still, name: o.name, queue: [], t: 0 }; for (const m of meshes) { m.geo = m.mesh.geometry; m.mat0 = m.mesh.matrix.clone(); m.s = new T.Vector3().setFromMatrixScale(m.mat0).x; const p = m.mat0.elements; m.o = [p[12], p[13], p[14]]; }
     clean(e); D.cars.push(e); return e; };
   D.wear = e => { D.cars = [e, ...D.cars.filter(o => o.car !== e.car)]; clean(e); }; // the player has changed cars
-  function clean(e) { for (const m of e.meshes) { if (m.mesh.geometry !== m.geo) { m.mesh.geometry.dispose(); m.mesh.geometry = m.geo; } m.bent = null; m.gone = 0; } for (const g of e.guts || []) e.model.remove(g); for (const k in e.loose || {}) e.loose[k].g.parent?.remove(e.loose[k].g); e.guts = []; e.loose = {}; e.strain = [0, 0, 0, 0, 0, 0, 0]; e.lamp = [0, 0, 0, 0]; e.car.broken = e.lamp; e.queue.length = 0; e.car.blows = []; e.u.uDirt && (e.u.uDirt.value = 0); e.u.uChar && (e.u.uChar.value = 0); e.total = 0; }
+  function clean(e) { for (const m of e.meshes) { if (m.mesh.geometry !== m.geo) { m.mesh.geometry.dispose(); m.mesh.geometry = m.geo; } m.bent = null; m.gone = 0; } for (const g of e.guts || []) e.model.remove(g); for (const k in e.loose || {}) e.loose[k].g.parent?.remove(e.loose[k].g); e.guts = []; e.loose = {}; e.strain = [0, 0, 0, 0, 0, 0, 0]; e.lamp = [0, 0, 0, 0]; e.knock = [0, 0, 0, 0]; e.car.broken = e.lamp; e.queue.length = 0; e.car.blows = []; e.u.uDirt && (e.u.uDirt.value = 0); e.u.uChar && (e.u.uChar.value = 0); e.total = 0; }
   const of = car => D.cars.find(e => e.car === car);
   D.char = (car, on) => { const e = of(car); if (!e) return; if (e.u.uChar) e.u.uChar.value = on ? 1 : 0; if (on) e.lamp.fill(1); }; // burnt out: black paint and no lights
   D.fix = car => { const e = of(car); if (e) clean(e); };
@@ -73,6 +73,14 @@ export function makeDamage({ table }) {
       if (hi >= 0) for (const [a, z] of [['position', 3], ['normal', 4], ['hurt', 4]]) { const t = B.G.attributes[a]; t.addUpdateRange(lo * z, (hi - lo + 1) * z); t.needsUpdate = true; } }
   }
 
+  // the lamps: front left, front right, rear left, rear right. A hard knock close by, or enough scuffing, puts a lamp out for good, and then all of it goes dark: the glow, the flare and the light it throws
+  const LAMP = /(LED white|Light bar red|(led|tail)\|\d)$/;
+  function knockLamps(e, p, v) { const M = e.meshes.filter(m => LAMP.test(m.key)), dead = [0, 0, 0, 0], all = [0, 0, 0, 0], near = [9, 9, 9, 9];
+    for (const m of M) { const P = m.geo.attributes.position, n = P.count, S = m.s, [ox, oy, oz] = m.o, h = m.bent?.h; m.lamp ||= Int8Array.from({ length: n }, (_, i) => (P.getX(i) * S + ox < 1 ? 0 : 2) + (P.getZ(i) * S + oz > 0 ? 0 : 1));
+      for (let i = 0; i < n; i++) { const k = m.lamp[i]; near[k] = Math.min(near[k], Math.hypot(P.getX(i) * S + ox - p[0], (P.getY(i) * S + oy - p[1]) * .5, P.getZ(i) * S + oz - p[2])); all[k]++; if (h) dead[k] += clamp((h[i * 4] / 255 - .28) / .22, 0, 1); } }
+    for (let k = 0; k < 4; k++) { if (!all[k] || e.lamp[k] >= 1) continue; e.knock[k] += Math.max(0, v - 3.5) * .08 * Math.max(0, 1 - near[k] / .75); if (e.knock[k] < .45 && dead[k] / all[k] < .6) continue; e.lamp[k] = 1;
+      for (const m of M) { if (!m.lamp.includes(k)) continue; const B = bendable(m), t = B.G.attributes.hurt; m.lamp.forEach((q, i) => { if (q === k) B.h[i * 4] = 255; }); t.addUpdateRange(0, B.h.length); t.needsUpdate = true; } } }
+
   // ---- loose panels
   function loosen(e, k, side) { if (e.loose[k]) return e.loose[k]; const g = new T.Group(), P = PANEL[k], inner = new T.Group(); g.position.set(...P.at); inner.position.set(-P.at[0], -P.at[1], -P.at[2]); g.add(inner); let any = false;
     for (const m of e.meshes) { const s = split(m.geo, m.key); if (!s || !s[k]) continue; any = true; const B = bendable(m), G = new T.BufferGeometry(); for (const a in B.G.attributes) G.setAttribute(a, B.G.attributes[a]); G.setIndex(new T.BufferAttribute(s[k], 1)); G.boundingSphere = B.G.boundingSphere; const o = new T.Mesh(G, m.mesh.material); o.matrixAutoUpdate = false; o.matrix.copy(m.mat0); o.renderOrder = m.mesh.renderOrder; o.receiveShadow = m.mesh.receiveShadow; o.userData.lod = m.lod; o.visible = !m.lod; inner.add(o); m.gone |= 1 << k; let c = 0; s.forEach((a, i) => { if (a && !(m.gone >> i & 1)) c += a.length; }); const I = new (B.G.index.array.constructor)(c); let w = 0; s.forEach((a, i) => { if (a && !(m.gone >> i & 1)) { I.set(a, w); w += a.length; } }); B.G.setIndex(new T.BufferAttribute(I, 1)); }
@@ -82,8 +90,7 @@ export function makeDamage({ table }) {
   const model = (car, w) => { const b = car.toB(...w); return [b[2], b[1], -b[0]]; };
   D.hit = null; // called as (car, speed, part) when something breaks, for sound
   function take(e, b) { const [at, dir, v] = b, c = e.car, r = model(c, at), d = model(c, dir), l = Math.hypot(...d) || 1; for (let k = 0; k < 3; k++) d[k] /= l; const p = [r[0] + c.c.L * (1 - c.c.front) + d[0] * .06, clamp(r[1] + c.c.cg, .34, .72) + .03, r[2] + d[2] * .06]; if (b[3]) p[1] = .62; d[1] = 0;
-    dent(e, p, d, v); e.total += Math.max(0, v - 2); if (v < 4) return; const s = v - 3.5, st = e.strain, front = p[0] < -.15, rear = p[0] > 2.6, sideways = Math.abs(d[2]) > .75;
-    [[-.46, .7, .68], [-.46, .7, -.68], [3.25, .77, .55], [3.25, .77, -.55]].forEach((q, i) => { const f = Math.hypot(p[0] - q[0], (p[1] - q[1]) * .5, p[2] - q[2]); if (f < .75) e.lamp[i] = Math.min(1, e.lamp[i] + s * .08 * (1 - f / .75)); });
+    dent(e, p, d, v); knockLamps(e, p, v); e.total += Math.max(0, v - 2); if (v < 4) return; const s = v - 3.5, st = e.strain, front = p[0] < -.15, rear = p[0] > 2.6, sideways = Math.abs(d[2]) > .75;
     if (front && v > 13) dent(e, [.52 + Math.random() * .2, 1.02, clamp(p[2], -.4, .4) + (Math.random() - .5) * .3], [1, 0, 0], 2, true); // the shock reaches the windscreen
     if (front) { st[1] += s; st[3] += s * (Math.abs(d[0]) > .6 ? 1 : .35); } if (rear) { st[2] += s; st[4] += s * .8; } if (sideways && v > 3) { const m = p[2] > 0 ? 5 : 6; if (front || p[0] < 1.6) st[m] += s; }
     for (const k of [1, 2, 3, 4, 5, 6]) { if (e.loose[k]) { if (v > 7) { e.loose[k].bend = Math.min(1, (e.loose[k].bend || 0) + v * .02); D.hit?.(c, v, k); } } else if (st[k] > PANEL[k].hang && loosen(e, k, p[2] > 0 ? 1 : -1)) D.hit?.(c, v, k); }

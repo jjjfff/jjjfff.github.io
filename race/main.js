@@ -479,7 +479,9 @@ function weather(dt) { // one look for the whole race, or a slow turn from one t
 }
 function headlamps(c, own = car, dt = 0) { // the four nearest cars carry light: yours, and three more
   sky.search(duo.live && duo.e.prog > pack.me.prog ? duo.e.car : car, c, dt); if (LK.lamps < .01) { world.aim(); return; } const L = pack.all.filter(e => (e.out < 2 || e.car === own) && !e.crashed).map(e => [e.car === own ? -1 : Math.hypot(e.car.p[0] - c.x, e.car.p[2] - c.z), e]).sort((a, b) => a[0] - b[0]).slice(0, 4);
-  for (let k = 0; k < 4; k++) { const e = L[k]?.[1]; if (!e) { HL[k * 8 + 3] = 1e-6; continue; } const m = e.car.m, w = e.car.toW(0, ...e.car.c.beam), p = e.car.p; HL.set([p[0] + w[0], p[1] + w[1], p[2] + w[2], (950 + 350 * LK.rain) * LK.lamps, -m[2], -m[5] - .012, -m[8], e.car.in.brake > .05 ? 1 : 0], k * 8); }
+  for (let k = 0; k < 4; k++) { const e = L[k]?.[1]; if (!e) { HL[k * 8 + 3] = HL[k * 8 + 7] = 1e-6; continue; }
+    const c = e.car, m = c.m, [fl, fr, rl, rr] = [0, 1, 2, 3].map(i => c.broken?.[i] ? 0 : .5), w = c.toW((fr - fl) * 2 * c.c.lamps[1][0], ...c.c.beam), p = c.p, I = (950 + 350 * LK.rain) * LK.lamps; // a smashed lamp gives no light, and with one left the beam comes from that side
+    HL.set([p[0] + w[0], p[1] + w[1], p[2] + w[2], I * (fl + fr) || 1e-6, -m[2], -m[5] - .012, -m[8], I * (rl + rr) * (c.in.brake > .05 ? .0112 : .0022) || 1e-6], k * 8); }
   world.aim();
 }
 function sunAt(car) { v1.set(car.p[0] - car.m[2] * 20, car.p[1], car.p[2] - car.m[8] * 20); world.sunTo(v1); }
