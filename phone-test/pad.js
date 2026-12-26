@@ -1,36 +1,48 @@
 // The phone: a steering slider and two pedals, sent to the laptop 60 times a second.
-import { COLOURS, PREFIX, RTC, PING, code, clamp, packInput } from './shared.js';
-import { probe, words, allowed } from './probe.js?v=4';
-const $ = i => document.getElementById(i), room = location.hash.slice(1), SPAN = 62; // px of thumb travel for full lock, as in the game
+import { COLOURS, RTC, PING, BEAT, LINK, QUIET, code, clamp, packInput } from './shared.js?v=5';
+import { enter } from './relay.js?v=5';
+import { probe, words, allowed } from './probe.js?v=5';
+const $ = i => document.getElementById(i), link = location.hash.slice(1).match(LINK), SPAN = 62; // px of thumb travel for full lock, as in the game
 const phone = sessionStorage.phone ||= code(12), input = { steer: 0, gas: 0, brake: 0 };
-let peer = null, conn = null, seq = 0, timer = 0, stopped = false, tried = '';
+let relay = null, laptop = '', pc = null, dc = null, early = [], seq = 0, sent = 0, up = false, heard = 0, stopped = false;
 const say = (big, small = '') => { $('big').textContent = big; $('small').textContent = small; };
-const again = ms => { clearTimeout(timer); timer = setTimeout(connect, ms); };
+const direct = () => dc?.readyState === 'open' && pc.connectionState === 'connected', linked = () => direct() || laptop && up;
 
-// ---------- the link
-function connect() {
-  clearTimeout(timer); if (stopped) return; if (conn?.open) return;
-  if (!peer || peer.destroyed) {
-    peer = new Peer({ config: RTC }); const mine = peer; peer.on('open', dial);
-    peer.on('disconnected', () => { if (mine === peer && !conn?.open) { peer.destroy(); again(1500); } });
-    peer.on('error', e => { if (mine !== peer || conn?.open) return; e.type === 'peer-unavailable' ? say('Can’t find the laptop', 'Keep the page with the QR code open, or scan the code again.') : say('Can’t connect', 'Check that this phone is online. Trying again.'); peer.destroy(); again(2000); });
-  } else dial();
-}
-function dial() {
-  if (conn && !conn.open) conn.close(); const c = conn = peer.connect(PREFIX + room, { serialization: 'raw', reliable: false, metadata: { phone, seat: sessionStorage.seat, tried } });
-  // the phone's side of a failed try goes with the next introduction, because until a link opens there is no other way to tell the laptop
-  setTimeout(async () => { if (conn !== c || c.open || !c.peerConnection) return; try { tried = words(await probe(c.peerConnection), 'Phone', 'Laptop') + '\nAllowed: ' + await allowed(); } catch { /* only for the readout */ } }, 9000);
-  timer = setTimeout(() => { if (conn === c && !c.open) { say('Can’t get through to the laptop', 'The two found each other, but no direct link opened. Look at the laptop for what to do. Trying again.'); c.close(); peer.destroy(); again(1000); } }, 10000);
-  c.on('open', () => { clearTimeout(timer); awake(); });
-  c.on('data', d => {
-    if (d instanceof ArrayBuffer) { if (new Uint8Array(d)[0] === PING) c.send(d); return; } // straight back, so the laptop can time it
-    const m = JSON.parse(d); if (m.full) { stopped = true; say('All four places are taken', 'Close the controller on another phone, then scan again.'); return; }
-    sessionStorage.seat = m.seat; document.body.style.setProperty('--c', COLOURS[m.seat]); document.body.className = 'on'; say('Player ' + (m.seat + 1));
+// ---------- the relay: always connected, and used for the controls whenever there is no direct link
+async function connect() {
+  relay = await enter(link[2], +link[1], 'phone', phone, {
+    open() { up = true; awake(); hi(); },
+    close() { up = false; if (!direct()) lost('Can’t connect', 'Check that this phone is online. Trying again.'); },
+    text(m) { heard = performance.now(); note(m); },
+    bytes(b) { heard = performance.now(); reply(b, b => relay.bytes(b)); },
   });
-  c.on('close', () => { if (conn !== c || stopped) return; conn = null; document.body.className = ''; say('Lost the laptop', 'Trying again.'); again(500); });
+  setInterval(() => { // knock until the laptop answers, and again if it goes quiet
+    if (stopped || !up || direct() || performance.now() - heard < (laptop ? QUIET : 800)) return; if (laptop) { laptop = ''; hang(); } if (performance.now() - heard > QUIET) lost('Can’t find the laptop', 'Keep the page with the QR code open, or scan the code again.'); hi();
+  }, 800);
 }
-const send = () => { if (conn?.open) conn.send(packInput(seq = seq + 1 & 65535, input)); };
-setInterval(send, 1000 / 60);
+const tell = m => relay.text(m);
+const hi = () => relay.text({ hi: true, seat: sessionStorage.seat });
+const reply = (b, back) => { if (b[0] === PING) back(b); }; // straight back, so the laptop can time it
+function lost(big, small) { document.body.className = ''; say(big, small); }
+function hang() { pc?.close(); pc = dc = null; }
+async function note(m) {
+  if (stopped) return; if (m.full) { stopped = true; hang(); relay.close(); lost('All four places are taken', 'Close the controller on another phone, then scan again.'); }
+  else if (m.laptop) { // the laptop has come or answered. A new name means that its page was loaded again
+    if (!('seat' in m)) { if (m.laptop !== laptop || !direct()) hi(); return; }
+    const same = m.laptop === laptop; laptop = m.laptop; document.body.style.setProperty('--c', COLOURS[m.seat]); document.body.className = 'on'; say('Player ' + (m.seat + 1)); sessionStorage.seat = m.seat; if (!same) { goes = 0; offer(); }
+  } else try { if (m.answer && pc) { await pc.setRemoteDescription({ type: 'answer', sdp: m.answer }); for (const c of early) await pc.addIceCandidate(c); early = null; } else if (m.ice && pc) early ? early.push(m.ice) : await pc.addIceCandidate(m.ice); } catch (e) { console.warn('direct link', e); }
+}
+
+// ---------- the direct link, tried in the background. A lost message is never sent again, because the next one replaces it
+let goes = 0;
+async function offer() {
+  hang(); goes++; const c = pc = new RTCPeerConnection(RTC), d = dc = c.createDataChannel('pad', { ordered: false, maxRetransmits: 0 }); early = []; d.binaryType = 'arraybuffer';
+  d.onmessage = e => { heard = performance.now(); reply(new Uint8Array(e.data), b => d.send(b)); }; c.onicecandidate = e => { if (pc === c && e.candidate) tell({ ice: e.candidate }); };
+  try { await c.setLocalDescription(); } catch (e) { if (pc === c) console.warn('direct link', e); return; } if (pc !== c) return; tell({ offer: c.localDescription.sdp }); // it may have been given up while it was getting ready
+  setTimeout(async () => { if (pc !== c || direct()) return; try { tell({ tried: words(await probe(c), 'Phone', 'Laptop') + '\nAllowed: ' + await allowed() }); } catch { /* only for the readout */ } if (pc === c && !direct() && goes < 3) offer(); }, 9000);
+}
+const send = () => { if (!linked()) return; const now = performance.now(), d = direct(); if (now - sent < (d ? 0 : BEAT.relay - 4)) return; sent = now; const b = packInput(seq = seq + 1 & 65535, input); d ? dc.send(b) : relay.bytes(b); };
+setInterval(() => { if (performance.now() - sent > (direct() ? BEAT.direct : BEAT.relay) - 4) send(); }, 8);
 
 // ---------- the controls. A change is sent at once rather than waiting for the next beat
 { const el = $('steer'); let id = null, from = 0;
@@ -45,9 +57,9 @@ for (const n of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventLi
 
 // keep the screen from going dark while linked
 async function awake() { try { await navigator.wakeLock?.request('screen'); } catch { /* the phone may say no, for example on low battery */ } }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { awake(); if (!conn?.open) connect(); } });
-addEventListener('pagehide', () => conn?.close());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') awake(); });
+addEventListener('pagehide', () => { if (!stopped && laptop) relay.text({ bye: true }); stopped = true; hang(); });
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 addEventListener('hashchange', () => location.reload());
-if (/^[a-z0-9]{10}$/.test(room)) connect(); else say('Scan the QR code', 'Open this page from the code on the laptop.');
-window.__test = { conn: () => conn, input };
+if (link) connect(); else say('Scan the QR code', 'Open this page from the code on the laptop.');
+window.__test = { direct, input };
