@@ -1,8 +1,9 @@
 // The phone: a steering slider and two pedals, sent to the laptop 60 times a second.
 import { COLOURS, PREFIX, RTC, PING, code, clamp, packInput } from './shared.js';
+import { probe, words, allowed } from './probe.js?v=4';
 const $ = i => document.getElementById(i), room = location.hash.slice(1), SPAN = 62; // px of thumb travel for full lock, as in the game
 const phone = sessionStorage.phone ||= code(12), input = { steer: 0, gas: 0, brake: 0 };
-let peer = null, conn = null, seq = 0, timer = 0, stopped = false;
+let peer = null, conn = null, seq = 0, timer = 0, stopped = false, tried = '';
 const say = (big, small = '') => { $('big').textContent = big; $('small').textContent = small; };
 const again = ms => { clearTimeout(timer); timer = setTimeout(connect, ms); };
 
@@ -16,7 +17,9 @@ function connect() {
   } else dial();
 }
 function dial() {
-  if (conn && !conn.open) conn.close(); const c = conn = peer.connect(PREFIX + room, { serialization: 'raw', reliable: false, metadata: { phone, seat: sessionStorage.seat } });
+  if (conn && !conn.open) conn.close(); const c = conn = peer.connect(PREFIX + room, { serialization: 'raw', reliable: false, metadata: { phone, seat: sessionStorage.seat, tried } });
+  // the phone's side of a failed try goes with the next introduction, because until a link opens there is no other way to tell the laptop
+  setTimeout(async () => { if (conn !== c || c.open || !c.peerConnection) return; try { tried = words(await probe(c.peerConnection), 'Phone', 'Laptop') + '\nAllowed: ' + await allowed(); } catch { /* only for the readout */ } }, 9000);
   timer = setTimeout(() => { if (conn === c && !c.open) { say('Can’t get through to the laptop', 'The two found each other, but no direct link opened. Look at the laptop for what to do. Trying again.'); c.close(); peer.destroy(); again(1000); } }, 10000);
   c.on('open', () => { clearTimeout(timer); awake(); });
   c.on('data', d => {

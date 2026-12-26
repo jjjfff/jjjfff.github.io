@@ -1,6 +1,6 @@
 // The laptop: shows the QR code, gives each phone a place, and measures how quickly the phones' controls arrive.
 import { COLOURS, PREFIX, RTC, INPUT, PING, code, readInput, newer } from './shared.js';
-import { probe, words } from './probe.js?v=3';
+import { probe, words, allowed } from './probe.js?v=4';
 const $ = i => document.getElementById(i), LOST = 500, WINDOW = 5000; // ms without news before a phone counts as lost, and how far back the numbers look
 let room = sessionStorage.room ||= code(10), peer = null, tries = 0;
 
@@ -62,15 +62,15 @@ function receive(s, b) {
 
 // ---------- a phone that was introduced but can't get through. Browsers hide the laptop's local address behind a name that some
 // networks, meshes especially, don't pass on. They show the real one to a page that may use the microphone, and one end showing it is enough
-let mic = null, last = null;
+let mic = null, last = '';
 function watch(conn) {
-  const t0 = performance.now(), timer = setInterval(async () => {
+  const phoneSaid = String(conn.metadata?.tried || '').slice(0, 1500), t0 = performance.now(), timer = setInterval(async () => {
     const pc = conn.peerConnection, t = performance.now() - t0; if (conn.open || !pc || pc.signalingState === 'closed' || t > 12000) return clearInterval(timer);
-    try { const r = await probe(pc); if (conn.open) return; last = r; if (t > 6000 || r.state === 'failed') help(r); } catch { /* the link closed while we looked */ }
+    try { const r = await probe(pc); if (conn.open) return; last = `As the laptop saw it\n${words(r)}\nAllowed: ${await allowed()}` + (phoneSaid ? `\n\nAs the phone saw its last try\n${phoneSaid}` : '\n\nThe phone’s side comes with its next try'); if (conn.open) return; if (t > 6000 || r.state === 'failed') help(r); } catch { /* the link closed while we looked */ }
   }, 1000);
 }
 function help(r) {
-  $('help').hidden = false; $('tried').textContent = words(r); $('allow').hidden = !r.hidden;
+  $('help').hidden = false; $('tried').textContent = last; $('allow').hidden = !r.hidden;
   const blocked = 'The network is probably keeping the two apart: look in the router’s app for device isolation or a guest network, and turn off any VPN.';
   $('why').textContent = !r.hidden ? 'The phone has this laptop’s real address and still can’t get through. ' + blocked
     : r.phoneShown && r.sent && !r.answered ? 'This laptop has the phone’s address, but nothing it sends gets an answer. ' + blocked + ' You can also let the phone try from its end. For that the browser has to show this laptop’s address, which it ties to the microphone permission. Nothing is recorded or sent.'
@@ -81,7 +81,7 @@ $('allow').onclick = async () => {
   try { mic = await navigator.mediaDevices.getUserMedia({ audio: true }); $('allow').hidden = true; $('why').textContent = 'Thanks. The phone will try again by itself within a few seconds.'; setTimeout(() => { mic?.getTracks().forEach(t => t.stop()); mic = null; }, 60000); }
   catch (e) { $('why').textContent = e.name === 'NotFoundError' ? 'This laptop has no microphone to ask about, so the browser won’t show the address.' : 'The browser said no. Allow the microphone for this page from the icon beside the address, then try again.'; }
 };
-$('copyTried').onclick = async () => { try { await navigator.clipboard.writeText(words(last) + '\nLaptop browser: ' + navigator.userAgent); $('copyTried').textContent = 'Copied'; } catch { $('copyTried').textContent = 'Could not copy'; } setTimeout(() => { $('copyTried').textContent = 'Copy details'; }, 1500); };
+$('copyTried').onclick = async () => { try { await navigator.clipboard.writeText(last + '\nLaptop browser: ' + navigator.userAgent); $('copyTried').textContent = 'Copied'; } catch { $('copyTried').textContent = 'Could not copy'; } setTimeout(() => { $('copyTried').textContent = 'Copy details'; }, 1500); };
 
 async function findRoute(s, conn) {
   try {
