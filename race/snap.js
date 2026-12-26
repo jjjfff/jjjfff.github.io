@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { CHANGING, oldLook } from './look.js';
 const $ = i => document.getElementById(i), n1 = (v, d = 1) => String(+v.toFixed(d)), deg = 180 / Math.PI;
-const VIEWS = ['chase', 'low', 'bonnet', 'cabin', 'orbit'];
+const VIEWS = ['chase', 'low', 'bonnet', 'cabin', 'orbit', 'drone'];
 const saver = window.claude?.use ? window.claude.use('downloads').catch(() => null) : null; // inside Claude a page may only save files through this
 
 // ---------------------------------------------------------------- in words
