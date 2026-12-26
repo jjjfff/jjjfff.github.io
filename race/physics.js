@@ -1,4 +1,4 @@
-// Vehicle dynamics. CAR is the rear-engined sports car that everybody races, TOR the SUV and MERLIN the rally car you can choose instead. No rendering here, so it also runs under Node for testing.
+// Vehicle dynamics. CAR is the rear-engined sports car, TOR the SUV and MERLIN the rally car. No rendering here, so it also runs under Node for testing.
 // Body axes: x right, y up, -z forward. Origin at the centre of gravity.
 // Figures marked * are published ones for a car of this kind; the rest are estimates.
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -46,6 +46,7 @@ export const TOR = {
   body: [-1.98, 2.34], sill: -.47, pts: [[-.84, 0, -1.80], [.84, 0, -1.80], [-.88, 0, 2.10], [.88, 0, 2.10], [0, 0, -2.0], [0, 0, 2.36]], touch: [-1.02, .18, 1.38],
   lamps: [[-.70, .24, -1.62], [.70, .24, -1.62], [-.66, .33, 2.13], [.66, .33, 2.13]], beam: [.22, -1.75], tall: [-.60, 1.25],
   dial: { max: 5000, red: 4600, hot: 4300 }, hum: [560, .74], pipes: [], // a diesel does not spit flames; four cylinders fire less often than six
+  most: 1.10, // a rival is never given more grip than this times its own, or it would roll over in the bends
   pace: .74, eye: [.95, 1.15, .35], // the grip the speed guide allows for; how much higher the camera sits behind it, far and near, and how much higher it looks
   shell: [[.52, 1.14, -.2], [.52, 1.14, 1.2], [.50, .96, .0], [.52, .95, 1.75], [.68, .62, .2], [.72, .60, 1.6], [.60, .48, -.75], [.70, .40, -1.5], [.80, .42, 2.0], [.62, .10, 2.3], [.72, .10, -1.85], [.90, .10, -1.1], [.90, .10, 1.5], [.90, -.36, -1.1], [.90, -.36, 1.5]].flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])
 };

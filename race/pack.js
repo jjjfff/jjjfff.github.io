@@ -1,4 +1,4 @@
-// The race: seven rivals in the same kind of car as you, with the same physics as yours, how they drive, and what happens when cars touch.
+// The race: seven rivals in a mix of cars, with the same physics as yours, how they drive, and what happens when cars touch.
 import { Car } from './physics.js';
 import { follow } from './driver.js';
 import { HALF } from './track.js';
@@ -6,6 +6,8 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const LEVELS = { Club: .90, Pro: .985, Elite: 1.03 }, SLACK = { Club: .05, Pro: .02, Elite: 0 }; // pace, and how far a leader will ease off to keep you in the race
 const TUNE = { Elite: [1.14, 1.06] }; // the quickest rivals also have a little more engine and grip than you. Your own car is never changed.
 export const RIVALS = [['Wren', 'Red'], ['Idris', 'Yellow'], ['Maeve', 'Blue'], ['Tomas', 'Green'], ['Priya', 'Orange'], ['Callum', 'White'], ['Noor', 'Violet']];
+// The cars are far from equal, so a rival in another kind of car is evened up with yours: [engine, grip] by your car, then by theirs. A third number is the grip its driver counts on in a bend, where that is less, because the SUV is tall and goes up on two wheels. Yours is never changed.
+export const EVEN = { Sport: { Sport: null, Merlin: [1.6, 1.18], Tor: [3.1, 1.10, 1.01] }, Merlin: { Sport: [.54, .94], Merlin: null, Tor: [1.75, 1.08, 1.02] }, Tor: { Sport: [.37, .86], Merlin: [.66, .93], Tor: null } };
 const EDGE = HALF - 1.0, SIDE = 2.2; // how far out a driver will put the car, and the room left beside another
 const RAD = .93; // three circles stand in for the body when cars touch
 
@@ -13,12 +15,12 @@ export function makePack(T, me, roster = RIVALS) {
   const P = { T, cars: [], all: [], t: 0, on: false, idle: 0, laps: 1, level: 'Pro' }, L = T.L;
   const entry = (car, name, paint, skill) => ({ car, name, paint, skill, prog: 0, s: 0, off: 0, want: 0, done: 0, lap: 0, stuck: 0, seed: skill * 97 % 1, thr: 1, out: 0 });
   P.me = entry(me, 'You', '', 0); roster.forEach(([n, p], i) => { const c = new Car((x, z, o) => T.ground(x, z, o)); c.rate = 360; P.cars.push(entry(c, n, p, i / 6)); }); P.all = [P.me, ...P.cars];
-  P.fit = c => { for (const e of P.cars) e.car.fit(c); }; // everybody races the kind of car you chose
+  P.seat = (e, c, even) => { if (e.car.c !== c) e.car.fit(c); e.even = even; }; // which car a rival drives, and what evens it up with yours: more or less engine, grip
   P.goal = () => (P.laps - 1) * L + T.s1 - T.s0;
 
   const slot = k => { const s = T.s0 - 7 - k * 7.5; return [T.ix(Math.round(s / T.ds)), k % 2 ? 1.75 : -1.75]; };
   P.grid = () => { // the quickest start at the front, you start at the back
-    P.t = 0; P.on = false; P.blast = null; for (const e of P.cars) e.car.tune = !e.human && (P.lead ? [1.34, 1.12] : TUNE[P.level]) || null; for (const e of P.all) { e.out = 0; e.crashed = false; } const order = [...P.cars].sort((a, b) => b.skill - a.skill); order.push(P.me);
+    P.t = 0; P.on = false; P.blast = null; for (const e of P.cars) { const t = P.lead ? [1.34, 1.12] : TUNE[P.level], q = e.even; e.car.tune = e.human || !t && !q ? null : [0, 1].map(k => Math.min((t?.[k] ?? 1) * (q?.[k] ?? 1), k && q && e.car.c.most || 9)); e.trust = q ? q[2] || e.car.tune[1] / (t?.[1] ?? 1) : 0; } /* trust: the grip that the speed for each bend is worked out from */ for (const e of P.all) { e.out = 0; e.crashed = false; } const order = [...P.cars].sort((a, b) => b.skill - a.skill); order.push(P.me);
     order.forEach((e, k) => { const [i, lat] = slot(k); put(e, i, lat, 0); e.prog = T.wrap(e.s - T.s0); e.done = 0; e.lap = 0; e.off = e.want = lat - T.line[i]; e.stuck = 0; }); if (P.lead) { const e = P.cars[0], i = T.ix(Math.round((T.s0 + 14) / T.ds)); put(e, i, 0, 0); e.prog = T.wrap(e.s - T.s0); e.off = e.want = -T.line[i]; } /* Santa has a head start */ rank();
   };
   function put(e, i, lat, v) { e.car.place(T.at(i, lat), Math.atan2(-T.TX[i], -T.TZ[i]), i); T.ground(e.car.p[0], e.car.p[2], e.car.cg); e.s = e.car.cg.s; if (v) { const c = e.car, m = c.m; c.v = [-m[2] * v, -m[5] * v, -m[8] * v]; for (const w of c.wh) w.w = v / w.R; } }
