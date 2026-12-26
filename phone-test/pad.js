@@ -17,7 +17,7 @@ function connect() {
 }
 function dial() {
   if (conn && !conn.open) conn.close(); const c = conn = peer.connect(PREFIX + room, { serialization: 'raw', reliable: false, metadata: { phone, seat: sessionStorage.seat } });
-  timer = setTimeout(() => { if (conn === c && !c.open) { say('The Wi-Fi is in the way', 'The laptop was found, but the two can’t talk. Put both on the same Wi-Fi, or use this phone’s hotspot. Trying again.'); c.close(); peer.destroy(); again(1000); } }, 10000);
+  timer = setTimeout(() => { if (conn === c && !c.open) { say('Can’t get through to the laptop', 'The two found each other, but no direct link opened. Look at the laptop for what to do. Trying again.'); c.close(); peer.destroy(); again(1000); } }, 10000);
   c.on('open', () => { clearTimeout(timer); awake(); });
   c.on('data', d => {
     if (d instanceof ArrayBuffer) { if (new Uint8Array(d)[0] === PING) c.send(d); return; } // straight back, so the laptop can time it
