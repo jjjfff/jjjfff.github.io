@@ -1,8 +1,9 @@
-// Carries messages between the laptop and its phones by way of a free public MQTT message server, over an ordinary secure web connection.
-// Anyone can listen on such a server, so everything is encrypted with a key made from the code in the QR code, which the server never sees.
-const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-export const SERVERS = LOCAL ? ['ws://localhost:1881/mqtt', 'ws://localhost:1882/mqtt', 'ws://localhost:1883/mqtt'] : ['wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
-export const NAMES = LOCAL ? ['one', 'two', 'three'] : ['HiveMQ', 'Mosquitto', 'EMQX'];
+// Carries messages between the laptop and its phones over an ordinary secure web connection, by way of our own small server (../relay).
+// If that can't be reached, a free public message server stands in, though those can be slow and full of gaps. Anyone can listen on them,
+// so everything is encrypted with a key made from the code in the QR code, which no server ever sees.
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname), WAKE = LOCAL ? 3000 : 75000; // the server sleeps when nobody plays, and takes up to a minute to wake
+export const SERVERS = LOCAL ? [1880, 1881, 1882, 1883].map(p => `ws://localhost:${p}/mqtt`) : ['wss://peak-drift-relay.onrender.com/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+export const NAMES = ['the relay', 'HiveMQ', 'Mosquitto', 'EMQX'];
 const enc = new TextEncoder(), dec = new TextDecoder(), join = (...L) => { const b = new Uint8Array(L.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of L) { b.set(x, i); i += x.length; } return b; };
 
 // ---------- as much MQTT 3.1.1 as this needs: connect, subscribe, publish without receipts, and stay connected
@@ -25,12 +26,15 @@ function mqtt(url, topics, on) {
   return { publish: (topic, bytes) => { if (ws.readyState === 1) packet(0x30, join(str(topic), bytes)); }, close: () => ws.close() };
 }
 
-// ---------- which server answers this laptop quickest? Resolves with the places of those that work, best first
-export const rank = () => new Promise(done => {
-  const times = SERVERS.map(() => []), open = []; let timer = setTimeout(finish, 4000);
-  function finish() { clearTimeout(timer); for (const m of open) m.close(); done(times.map((t, i) => [t.length ? t.sort((a, b) => a - b)[t.length >> 1] : 1e9, i]).filter(x => x[0] < 1e9).sort((a, b) => a[0] - b[0]).map(([ms, i]) => ({ i, ms }))); }
-  SERVERS.forEach((url, i) => { const topic = 'pd/' + crypto.randomUUID(); let t0 = 0; const ask = () => { t0 = performance.now(); m.publish(topic, [1]); }, m = mqtt(url, [topic], { open: ask, close() { }, message() { times[i].push(performance.now() - t0); if (times[i].length < 6) ask(); else if (times.filter(t => t.length >= 6).length === 1) { clearTimeout(timer); timer = setTimeout(finish, 500); } } }); open.push(m); }); // half a second for the others once one has finished
-});
+// ---------- which server to use: ours if it answers, or else whichever of the others is quickest. -1 if there is none
+export async function choose(onWait) {
+  const until = performance.now() + WAKE, ours = () => new Promise(done => { const m = mqtt(SERVERS[0], ['pd/' + crypto.randomUUID()], { open() { done(true); m.close(); }, close() { done(false); }, message() { } }); });
+  for (;;) { if (await ours()) return 0; if (performance.now() > until) break; onWait(); await new Promise(r => setTimeout(r, 1500)); }
+  return new Promise(done => {
+    const open = [], timer = setTimeout(() => end(-1), 5000), end = i => { clearTimeout(timer); done(i); for (const m of open) m.close(); };
+    SERVERS.forEach((url, i) => { if (!i) return; const topic = 'pd/' + crypto.randomUUID(); let n = 0; const m = mqtt(url, [topic], { open: () => m.publish(topic, [1]), close() { }, message() { ++n < 6 ? m.publish(topic, [1]) : end(i); } }); open.push(m); }); // six times there and back
+  });
+}
 
 // ---------- a room. To the laptop, every message starts with the 12 letters of the phone's name. A first byte tells text (0) from controls (1)
 export async function enter(code, server, as, id, on) {

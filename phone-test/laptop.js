@@ -1,7 +1,7 @@
 // The laptop: shows the QR code, gives each phone a place, and measures how quickly the phones' controls arrive.
-import { COLOURS, RTC, INPUT, PING, LINK, QUIET, code, readInput, newer } from './shared.js?v=5';
-import { enter, rank, NAMES } from './relay.js?v=5';
-import { probe, words, allowed } from './probe.js?v=5';
+import { COLOURS, RTC, INPUT, PING, LINK, QUIET, code, readInput, newer } from './shared.js?v=6';
+import { enter, choose, NAMES } from './relay.js?v=6';
+import { probe, words, allowed } from './probe.js?v=6';
 const $ = i => document.getElementById(i), LOST = 500, WINDOW = 5000; // ms without news before a phone counts as lost, and how far back the numbers look
 const me = code(12), phones = new Map(); // everything about each phone, by its name
 let link = LINK.test(sessionStorage.link || '') ? sessionStorage.link : '', relay = null, up = false;
@@ -25,7 +25,7 @@ const status = t => { $('status').textContent = t; };
 
 // ---------- the relay, which introduces the phones and carries their controls until a direct link opens
 async function open() {
-  if (!link) { status('Looking for the quickest relay'); const best = (await rank())[0]; if (!best) { status('Can’t reach any relay. Trying again'); setTimeout(open, 3000); return; } link = sessionStorage.link = best.i + code(16); }
+  if (!link) { status('Getting ready'); const best = await choose(() => status('Waking the relay. This can take a minute')); if (best < 0) { status('Can’t reach the relay. Trying again'); setTimeout(open, 3000); return; } link = sessionStorage.link = best + code(16); }
   const [, server, room] = link.match(LINK); let fails = 0;
   relay = await enter(room, +server, 'laptop', me, {
     open() { up = true; fails = 0; showCode(); status('Scan with your phone’s camera'); relay.text({ laptop: me }); },

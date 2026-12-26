@@ -4,11 +4,11 @@ export const COLOURS = ['#ff5a4f', '#4aa8ff', '#ffc531', '#4fd183'];
 export const RTC = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
 // Messages are a few bytes. The first byte says which kind it is
 export const INPUT = 1, PING = 2;
-// how often the phone sends, in ms: every frame when linked directly, half as often through the relay, which is shared with others
-export const BEAT = { direct: 1000 / 60, relay: 33 };
+// how often the phone sends, in ms: every frame when linked directly, a little less often through the relay
+export const BEAT = { direct: 1000 / 60, relay: 25 };
 export const code = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 // the QR code's link ends in the number of the message server, then 16 letters that nobody can guess
-export const LINK = /^([0-2])([a-z0-9]{16})$/, QUIET = 3000; // QUIET: ms without a word on the relay before the other end counts as gone
+export const LINK = /^([0-3])([a-z0-9]{16})$/, QUIET = 3000; // QUIET: ms without a word on the relay before the other end counts as gone
 export const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 // INPUT: kind, sequence number (2 bytes), steering, gas, brake. Each message holds the whole state, so a lost one does no harm

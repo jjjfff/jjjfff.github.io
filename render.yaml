@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: peak-drift-relay
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: phone-relay
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /
+    autoDeployTrigger: "off"

@@ -1,7 +1,7 @@
 // The phone: a steering slider and two pedals, sent to the laptop 60 times a second.
-import { COLOURS, RTC, PING, BEAT, LINK, QUIET, code, clamp, packInput } from './shared.js?v=5';
-import { enter } from './relay.js?v=5';
-import { probe, words, allowed } from './probe.js?v=5';
+import { COLOURS, RTC, PING, BEAT, LINK, QUIET, code, clamp, packInput } from './shared.js?v=6';
+import { enter } from './relay.js?v=6';
+import { probe, words, allowed } from './probe.js?v=6';
 const $ = i => document.getElementById(i), link = location.hash.slice(1).match(LINK), SPAN = 62; // px of thumb travel for full lock, as in the game
 const phone = sessionStorage.phone ||= code(12), input = { steer: 0, gas: 0, brake: 0 };
 let relay = null, laptop = '', pc = null, dc = null, early = [], seq = 0, sent = 0, up = false, heard = 0, stopped = false;
