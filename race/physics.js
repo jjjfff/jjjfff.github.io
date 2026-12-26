@@ -1,4 +1,4 @@
-// Vehicle dynamics. CAR is the rear-engined sports car that everybody races, TOR the SUV you can choose instead. No rendering here, so it also runs under Node for testing.
+// Vehicle dynamics. CAR is the rear-engined sports car that everybody races, TOR the SUV and MERLIN the rally car you can choose instead. No rendering here, so it also runs under Node for testing.
 // Body axes: x right, y up, -z forward. Origin at the centre of gravity.
 // Figures marked * are published ones for a car of this kind; the rest are estimates.
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -21,7 +21,7 @@ export const CAR = {
   esc: [2800, 1.0], lock: [1.12, .118], help: 1.05, under: .0022, // what the stability control and the steering help expect of it
   body: [-2.48, 1.95], sill: -.36, pts: [[-.88, -.0, -2.35], [.88, 0, -2.35], [-.93, 0, 1.75], [.93, 0, 1.75], [0, 0, -2.52], [0, 0, 1.95]], touch: [-1.42, -.2, 1.02],
   lamps: [[-.68, .22, -2.12], [.68, .22, -2.12], [-.60, .30, 1.80], [.60, .30, 1.80]], beam: [.10, -2.15], tall: [-.43, 1.1], // lamps, headlamp beam, and the height of the body for the lens
-  dial: { max: 8000, red: 7500, hot: 7000 }, hum: [600, 1], pace: 1, eye: [0, 0, 0],
+  dial: { max: 8000, red: 7500, hot: 7000 }, hum: [600, 1], pipes: [[-.45, -.12, 2], [.45, -.12, 2]], pace: 1, eye: [0, 0, 0],
   // the outline above the sills, measured from the model: roof, windscreen and window tops, bonnet, tail and flanks. It only matters once the car has tipped over
   shell: [[.52, .81, -.35], [.52, .80, .2], [.70, .66, -.3], [.62, .60, .6], [.55, .60, 1.0], [.70, .40, 1.55], [.45, .33, 1.95], [.88, .39, 1.0], [.90, .39, -.4], [.80, .37, -1.6], [.85, .30, -2.0], [.62, .24, -2.35], [.93, -.05, -1.3], [.93, -.05, 1.35], [.93, -.30, -1.3], [.93, -.30, 1.35]].flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])
 };
@@ -45,9 +45,33 @@ export const TOR = {
   esc: [1500, .92], lock: [.95, .125], help: .90, under: .0034,
   body: [-1.98, 2.34], sill: -.47, pts: [[-.84, 0, -1.80], [.84, 0, -1.80], [-.88, 0, 2.10], [.88, 0, 2.10], [0, 0, -2.0], [0, 0, 2.36]], touch: [-1.02, .18, 1.38],
   lamps: [[-.70, .24, -1.62], [.70, .24, -1.62], [-.66, .33, 2.13], [.66, .33, 2.13]], beam: [.22, -1.75], tall: [-.60, 1.25],
-  dial: { max: 5000, red: 4600, hot: 4300 }, hum: [560, .74], // four cylinders fire less often than six
+  dial: { max: 5000, red: 4600, hot: 4300 }, hum: [560, .74], pipes: [], // a diesel does not spit flames; four cylinders fire less often than six
   pace: .74, eye: [.95, 1.15, .35], // the grip the speed guide allows for; how much higher the camera sits behind it, far and near, and how much higher it looks
   shell: [[.52, 1.14, -.2], [.52, 1.14, 1.2], [.50, .96, .0], [.52, .95, 1.75], [.68, .62, .2], [.72, .60, 1.6], [.60, .48, -.75], [.70, .40, -1.5], [.80, .42, 2.0], [.62, .10, 2.3], [.72, .10, -1.85], [.90, .10, -1.1], [.90, .10, 1.5], [.90, -.36, -1.1], [.90, -.36, 1.5]].flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])
+};
+// The Varkane Merlin: a 1970s rally saloon. Light, with a two-litre engine that wants revs, five close gears, drive to the back wheels and soft springs, so it leans and slides sooner than the others and is easy to catch.
+export const MERLIN = {
+  mass: 1065 + 75,                  // * dry weight of a rally car of this kind, plus fuel and a driver
+  L: 2.407, front: .52,             // * wheelbase
+  cg: .50, tf: 1.439, tr: 1.439,    // track as modelled
+  I: [1400, 1480, 390],
+  Rf: .29, Rr: .29,                 // rolling radius as modelled (13 inch wheels*)
+  gears: [2.60, 1.92, 1.46, 1.18, 1.00], rev: 2.80, final: 4.65,
+  idle: 1050, redline: 8800,
+  CdA: .78, liftR: .08, liftF: .07,
+  steer: 11.5,
+  maxSteer: .62,
+  tq: [[0, 0], [800, 70], [1500, 118], [2500, 152], [3500, 178], [4500, 198], [5500, 212], [6500, 217], [7500, 214], [8250, 208], [8750, 196], [9050, 140], [9250, 0]], power: 217, // * about 250 hp from 1,993 cc
+  awd: false, eff: .90, shift: .10, lag: [600, .03, 60], drag: [9, .0045], stall: [2600, 4200], sync: 1300,
+  auto: { up: [2700, 5700], lat: [6.5, 8200], dn: [5300, 4700], low: 1600 }, over: 8900,
+  k: [31000, 29500], db: [2900, 2700], dr: [4500, 4200], bar: [11000, 7500], bump: [.075, 210000],
+  wI: [.95, 1.0], mu: [1.16, 1.13], F0: [2908, 2684], ap: [.138, .142], kp: .10, brake: [2250, 1250], hand: 1900,
+  esc: [2300, 1.06], lock: [1.08, .128], help: 1.05, under: .0024,
+  body: [-1.81, 2.21], sill: -.34, pts: [[-.76, 0, -1.66], [.76, 0, -1.66], [-.82, 0, 1.95], [.82, 0, 1.95], [0, 0, -1.83], [0, 0, 2.22]], touch: [-.86, .20, 1.26],
+  lamps: [[-.64, .21, -1.63], [.64, .21, -1.63], [-.62, .16, 2.16], [.62, .16, 2.16]], beam: [.18, -1.76], glow: 1.35, tall: [-.45, .95], // glow: four spotlights as well as the headlamps
+  dial: { max: 10000, red: 8600, hot: 8100 }, hum: [600, .80], pipes: [[-.225, -.17, 2.13]],
+  pace: .86, eye: [.06, .10, .04],
+  shell: [[.46, .88, -.1], [.46, .89, .3], [.44, .88, .9], [.60, .66, -.35], [.62, .60, 1.4], [.60, .46, -.7], [.62, .40, -1.35], [.66, .52, 1.6], [.70, .44, 2.1], [.77, .24, .3], [.78, .10, -1.6], [.85, .13, -1.1], [.86, .16, 1.2], [.76, -.25, -1.6], [.80, -.26, -.7], [.80, -.26, .7], [.76, -.18, 2.0]].flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])
 };
 // How wet the road is, 0 dry to 1 streaming. Damp costs a little grip, rain about a quarter, and more at high speed as the tyres start to ride up on the water. Wet grass is worse still.
 export const ROAD = { wet: 0 };

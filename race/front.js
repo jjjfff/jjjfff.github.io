@@ -6,7 +6,8 @@ const $ = i => document.getElementById(i), NS = 'http://www.w3.org/2000/svg', el
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('moorloop.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('moorloop.' + k, JSON.stringify(v)); } catch { } } };
 export const PAINTS = { Silver: ['#b4b8be', .88, .24], Black: ['#08080a', .3, .2], Red: ['#a80a0c', 0, .3], Blue: ['#0f3f8c', .5, .26], Green: ['#0f4a30', .45, .26], Yellow: ['#e2ac08', 0, .3], Chalk: ['#b3b1a8', 0, .32], Orange: ['#d1480a', 0, .3], White: ['#d4d4ce', 0, .28], Violet: ['#3d1a5c', .5, .26] }; // colour, metal, roughness
-export const CARS = { Sport: 'Sports car', Tor: 'Varkane Tor' }; // the cars you can choose. The second comes in black only
+export const CARS = { Sport: 'Sports car', Tor: 'Varkane Tor', Merlin: 'Varkane Merlin' }; // the cars you can choose. Only the first comes in your colour
+export const tagOf = k => k === 'Sport' ? '' : ' ' + k.toLowerCase(); // each car keeps its own times: this goes after the name of the course
 export const next = (() => { try { const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('route')) return null; history.replaceState(null, '', location.pathname + location.search); return q; } catch { return null; } })(); // set when the game has just reloaded itself to change course
 const saved = store.get('set', {}), fmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 
@@ -49,7 +50,7 @@ function frame() { // roads and labels keep their size on screen while the map g
 function size() { const r = $('fRelief').getBoundingClientRect(); if (r.width) box = { w: r.width, h: r.height }; }
 function choose(k, now) {
   front.route = k; const c = COURSES[k]; for (const r in roads) roads[r].classList.toggle('on', r === k); svg.append(roads[k], car, start, ...tags.map(t => t[0])); start.at = bounds(k).p[0];
-  for (const b of $('fList').children) { const on = b.dataset.v === k; b.setAttribute('aria-checked', on); if (on) b.scrollIntoView({ block: 'nearest' }); const L = store.get('laps', {}), t = COURSES[b.dataset.v].best.map(q => L[q + (front.car === 'Tor' ? ' tor' : '')]?.[0]?.t).filter(Boolean); b.lastChild.textContent = t.length ? 'Best ' + fmt(Math.min(...t)) : ''; }
+  for (const b of $('fList').children) { const on = b.dataset.v === k; b.setAttribute('aria-checked', on); if (on) b.scrollIntoView({ block: 'nearest' }); const L = store.get('laps', {}), t = COURSES[b.dataset.v].best.map(q => L[q + tagOf(front.car)]?.[0]?.t).filter(Boolean); b.lastChild.textContent = t.length ? 'Best ' + fmt(Math.min(...t)) : ''; }
   $('fText').textContent = c.text; { const n = c.e.length - 1, P = c.e.map((v, i) => `${(i / n * 300).toFixed(1)} ${(44 - v / 300 * 40).toFixed(1)}`).join('L'); $('fHill').innerHTML = `<path class="fill" d="M0 48L${P}L300 48Z"/><path class="top" d="M${P}"/>`; $('fClimb').textContent = c.up + ' m of climbing'; }
   car.replaceChildren(); if (!still) car.append(el('animateMotion', { dur: c.km * .9 + 's', repeatCount: 'indefinite', path: c.d })); else car.setAttribute('cx', -99);
   size(); const to = aim(k), from = { ...view }, t0 = performance.now(), id = ++run; if (now || still) { Object.assign(view, to); frame(); return; }

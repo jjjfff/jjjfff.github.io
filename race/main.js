@@ -2,11 +2,11 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { makeTrack, reverse, pacing, HALF } from './track.js';
-import { Car, CAR, TOR, ROAD, wetGrip } from './physics.js';
+import { Car, CAR, TOR, MERLIN, ROAD, wetGrip } from './physics.js';
 import { steerFor } from './driver.js';
 import { makePack, LEVELS } from './pack.js';
 import { makeRivals, keep } from './cars.js';
-import { front, store, next, PAINTS, CARS } from './front.js';
+import { front, store, next, PAINTS, CARS, tagOf } from './front.js';
 import { COURSES } from './courses.js';
 import { makeShowroom } from './showroom.js';
 import { menus, sound } from './menus.js';
@@ -53,13 +53,15 @@ S.players = next?.get('players') === '2' ? '2' : '1'; S.route = front.route; S.p
 // The cars to choose from. Only the chosen one is fetched, and the other if you switch to it
 const RIDES = {
   Sport: { c: CAR, file: 'car.bin', size: 2.4e6, key: 'P|', skin: /^body/, mid: -1.22, eye: 1.12, cabin: [-.36, .590, -.07], bonnet: [0, .60, -1.22], strut: [.36, .56], hang: .07, over: .82, up: .47, shade: -.27, seat: [0, 0, 0], rival: 'rival.bin', kin: 'R|', track: .79, tuck: .01, back: [1.04, 1.04, 1.16] }, // mid and eye: how it stands on show. strut: how far the wheels can travel. rival: the lighter copy that the others drive
-  Tor: { c: TOR, file: 'tor.bin', size: 1.8e6, key: 'T|', skin: /^(body|glass)/, mid: -1.32, eye: 1.25, cabin: [.372, .660, .50], bonnet: [0, .66, -1.02], strut: [.50, .73], hang: .09, over: 1.1, up: .63, shade: .18, seat: [0, .166, -.732], rival: 'tor-rival.bin', kin: 'Q|', track: .782, tuck: 0, back: [1, 1, 1] } }; // you sit on the right in this one
-const colour = () => S.car === 'Tor' ? 'Black' : S.paint, parse = async b => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await b, ''), quiet = p => { p.catch(() => { }); return p; }, json = f => quiet(fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.json(); }));
+  Tor: { c: TOR, file: 'tor.bin', size: 1.8e6, key: 'T|', skin: /^(body|glass)/, mid: -1.32, eye: 1.25, cabin: [.372, .660, .50], bonnet: [0, .66, -1.02], strut: [.50, .73], hang: .09, over: 1.1, up: .63, shade: .18, seat: [0, .166, -.732], rival: 'tor-rival.bin', kin: 'Q|', track: .782, tuck: 0, back: [1, 1, 1], paint: 'Black', dials: { tilt: 14, rev: [.7745, .965, -.285], mph: [.7745, .965, -.462], len: .060, max: 8000 } }, // you sit on the right in this one
+
+  Merlin: { c: MERLIN, file: 'merlin.bin', size: 1.7e6, key: 'M|', skin: /^(body|glass)/, mid: -1.36, eye: 1.10, cabin: [.356, .640, .335], bonnet: [0, .62, -.80], strut: [.42, .60], hang: .08, over: .86, up: .50, shade: .20, seat: [.055, .100, -.716], rival: 'merlin-rival.bin', kin: 'N|', track: .7195, tuck: 0, back: [1, 1, 1], paint: 'Chalk', own: true, thin: true, rake: [.8829, .4695, 0], dials: { tilt: 6.84, rev: [.6994, .8272, -.360], len: .050, max: 10000 } } }; // own: it wears its own paint (Works in mats) and stripes, and paint is only the nearest colour for the map. thin: its panels are seen from both sides, under the arches and on the mudflaps. rake: the axle of the steering wheel
+const colour = () => RIDES[S.car].paint || S.paint, parse = async b => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await b, ''), quiet = p => { p.catch(() => { }); return p; }, json = f => quiet(fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.json(); }));
 const got = {}, carGlb = (k, seen) => got[k] ||= quiet(parse(quiet(unpack(RIDES[k].file, seen))).catch(e => { delete got[k]; throw e; }));
 const others = {}, rivalGlb = k => others[k] ||= quiet(parse(quiet(unpack(RIDES[k].rival))).catch(e => { delete others[k]; throw e; })); rivalGlb(S.car);
-const mine = carGlb(S.car, n => { if (!show) front.progress('Loading the car, ' + (n / 1e6).toFixed(1) + ' MB', Math.min(.4, n / RIDES[S.car].size * .4)); }), panelFile = Promise.all([json('panels.json'), json('tor-panels.json')]).then(L => Object.assign({}, ...L)), manFile = quiet(fetch('driver.glb').then(r => { if (!r.ok) throw new Error('driver.glb'); return r.arrayBuffer(); })); quiet(panelFile);
+const mine = carGlb(S.car, n => { if (!show) front.progress('Loading the car, ' + (n / 1e6).toFixed(1) + ' MB', Math.min(.4, n / RIDES[S.car].size * .4)); }), panelFile = Promise.all([json('panels.json'), json('tor-panels.json'), json('merlin-panels.json')]).then(L => Object.assign({}, ...L)), manFile = quiet(fetch('driver.glb').then(r => { if (!r.ok) throw new Error('driver.glb'); return r.arrayBuffer(); })); quiet(panelFile);
 let show = null; // the car on show at the front of the game
-const kind0 = S.car, shown0 = mine.then(glb => { show = makeShowroom($('show'), touch); show.car(kind0, glb, RIDES[kind0]); show.paint(kind0 === 'Tor' ? 'Black' : S.paint); show.screen(front.at); front.onScreen = at => show?.screen(at); }); shown0.catch(e => { console.error(e); front.fail(); });
+const kind0 = S.car, shown0 = mine.then(glb => { show = makeShowroom($('show'), touch); show.car(kind0, glb, RIDES[kind0]); show.paint(RIDES[kind0].paint || S.paint); show.screen(front.at); front.onScreen = at => show?.screen(at); }); shown0.catch(e => { console.error(e); front.fail(); });
 let switching = 0, switched = false; front.onCar = async k => { // another car chosen: show it as soon as it is here, and once the game is built, put it on the road too
   const id = ++switching, was = worn?.k || kind0; S.car = k; front.wait(true); try { await shown0; const glb = await carGlb(k); if (id !== switching) return; show?.car(k, glb, RIDES[k]); show?.paint(colour()); if (switched) await deck(k); if (document.body.dataset.ready) await wear(k); } catch (e) { console.error(e); if (id === switching) { front.wait(false); $('fSum').textContent = 'That car did not load. Try again.'; if (was !== k) { switching++; front.ride(was); } } return; } if (id === switching) front.wait(false); };
 let worn = null; // the outfit your car has on: its model, materials, dials and wheels. Declared here because the choice can come first
@@ -79,16 +81,17 @@ function fit() { pr = Math.min(devicePixelRatio || 1, touch ? 1.6 : 2, Math.sqrt
 // ---------------------------------------------------------------- load
 const step = (msg, v) => { front.progress(msg, v); return new Promise(r => setTimeout(r, 16)); };
 const rig = new T.Group(); scene.add(rig); let parts = {}, mats = {}, model, world, cluster, rivals, man;
-const closet = {}; // both cars, once each has been driven
+const closet = {}; // the cars, once each has been driven
 function outfit(k, glb) { // everything about your car that you can see, made once for each kind
   const r = RIDES[k], w = closet[k] = { k, r, c: r.c, parts: parts = {}, mats: mats = {}, model: model = new T.Group() }; model.rotation.y = -Math.PI / 2; model.position.set(0, -r.c.cg, -r.c.L * (1 - r.c.front)); rig.add(model);
   model.add(glb.scene); for (const o of [...glb.scene.children]) parts[o.name] = o;
-  glb.scene.traverse(o => { if (!o.isMesh) return; const m = o.material, g = o.parent.name; if (!mats[m.name] && m.name !== 'Paint' && m.metalness < .5) { const l = Math.max(m.color.r, m.color.g, m.color.b); if (l > .4) m.color.multiplyScalar((m.name === 'Plate white' ? .2 : .4) / l); } mats[m.name] = m; m.side = /lens|glass/i.test(m.name) ? T.FrontSide : T.DoubleSide; if (m.transparent) { m.depthWrite = false; m.envMapIntensity = 1.2; o.renderOrder = 2; } if (/Headlight lens/.test(m.name)) { o.renderOrder = 3; m.envMapIntensity = .5; }
+  glb.scene.traverse(o => { if (!o.isMesh) return; const m = o.material, g = o.parent.name; if (!mats[m.name] && m.name !== 'Paint' && !m.vertexColors && m.metalness < .5) { const l = Math.max(m.color.r, m.color.g, m.color.b); if (l > .4) m.color.multiplyScalar((m.name === 'Plate white' ? .2 : .4) / l); } mats[m.name] = m; m.side = /lens|glass/i.test(m.name) ? T.FrontSide : T.DoubleSide; if (m.transparent) { m.depthWrite = false; m.envMapIntensity = 1.2; o.renderOrder = 2; } if (/Headlight lens/.test(m.name)) { o.renderOrder = 3; m.envMapIntensity = .5; }
     if (g === 'shadow') { o.castShadow = true; o.material = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: T.DoubleSide }); return; } o.castShadow = /Tyre rubber|Wheel dark/.test(m.name); if (/Paint|satin|gloss/.test(m.name) || g === 'interior' || g === 'steer') o.receiveShadow = true; });
   for (const k in parts) if (/wheel|caliper/.test(k)) parts[k].rotation.order = 'YZX';
-  Object.assign(mats.Paint, { clearcoat: undefined }); mats.Paint = swapPaint(glb.scene);
+  if (r.own) { mats.Works = mats.Paint; mats.Works.envMapIntensity = 1.25; delete mats.Paint; } else { Object.assign(mats.Paint, { clearcoat: undefined }); mats.Paint = swapPaint(glb.scene); }
+  if (mats['Lamp bowl']) { const m = mats['Lamp bowl']; m.emissive.set('#ffe9bd'); m.emissiveMap = m.map; m.emissiveIntensity = 0; } // spotlights that light up at night, see pose()
   if (k === 'Sport') { fitSeat(parts.interior); w.shape = () => rivals.shape(1); } else w.shape = () => { const L = []; model.updateMatrixWorld(true); const inv = new T.Matrix4().copy(model.matrixWorld).invert(); glb.scene.getObjectByName('shadow').traverse(o => { if (!o.isMesh) return; const g = o.geometry.attributes.normal ? o.geometry : o.geometry.clone(); if (g !== o.geometry) g.computeVertexNormals(); L.push([g, new T.Matrix4().multiplyMatrices(inv, o.matrixWorld)]); }); return L; };
-  k === 'Sport' ? makeCluster() : makeNeedles(); makeWheelBlur(); Object.assign(w, { cluster, blur }); return w;
+  r.dials ? makeNeedles(r.dials) : makeCluster(); makeWheelBlur(); Object.assign(w, { cluster, blur }); return w;
 }
 async function wear(k) { // change cars. Only ever before a race, from the first screens
   const [glb, rg] = await Promise.all([carGlb(k), rivalGlb(XMAS.on ? 'Sport' : k)]), r = RIDES[k]; if (S.car !== k || worn?.k === k) return; if (worn) rig.remove(worn.model); const w = worn = closet[k] || outfit(k, glb); w.rg = rg; ({ parts, mats, model, cluster, blur } = w); rig.add(model); man.near.position.set(...r.seat); model.add(man.near); if (!damage) return; // the rest is finished off by load()
@@ -142,7 +145,7 @@ function makeHurt(table) { // your own car's bodywork, ready to be bent
 function hurtMine(w) {
   if (w.hurt) { damage.wear(w.hurt); return; } const table = makeHurt.table; model.updateMatrixWorld(true); const inv = new T.Matrix4().copy(model.matrixWorld).invert(), skin = [], u = {};
   model.traverse(o => { if (!o.isMesh || !w.r.skin.test(o.name)) return; const key = w.r.key + o.material.name; if (!table[key]) return; const glass = /glass|lens/i.test(o.material.name); skin.push({ mesh: { get geometry() { return o.geometry; }, set geometry(g) { o.geometry = g; }, matrix: new T.Matrix4().multiplyMatrices(inv, o.matrixWorld), material: o.material, renderOrder: o.renderOrder, receiveShadow: o.receiveShadow }, key, soft: glass ? .35 : 1 }); });
-  hurtable(mats.Paint, 'paint', u); for (const k in mats) if (/ glass$|lens$/i.test(k)) hurtable(mats[k], 'glass'); else if (/LED white|Light bar|Reflector/.test(k)) hurtable(mats[k], 'lamp'); else if (/Black gloss|Black satin/.test(k)) hurtable(mats[k], 'plain');
+  hurtable(mats.Paint || mats.Works, 'paint', u); if (mats.Livery) hurtable(mats.Livery, 'paint', u); for (const k in mats) if (/ glass$|lens$/i.test(k)) hurtable(mats[k], 'glass'); else if (/LED white|Lamp bowl|Light bar|Reflector/.test(k)) hurtable(mats[k], 'lamp'); else if (/Black gloss|Black satin/.test(k)) hurtable(mats[k], 'plain');
   damage.prime(w.hurt = damage.add(car, model, skin, { u, still: keep })); damage.wear(w.hurt);
 }
 // The first loop, the one-way course and the long loop are separate worlds, and a phone only has room for one, so changing between them loads the game again
@@ -158,13 +161,13 @@ function makeCluster() {
   const c = document.createElement('canvas'); c.width = 688; c.height = 200; const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 4;
   const m = new T.Mesh(new T.PlaneGeometry(.344, .1), new T.MeshBasicMaterial({ map: tx, transparent: true, toneMapped: false })), nx = .9517, ny = .307; const X = new T.Vector3(0, 0, -1), N = new T.Vector3(nx, ny, 0), Y = new T.Vector3().crossVectors(N, X); m.matrixAutoUpdate = false; m.matrix.makeBasis(X, Y, N); m.matrix.setPosition(.838 + nx * .0035, .862 + ny * .0035, .36); model.add(m); cluster = { m, c, g: c.getContext('2d'), tx, t: 0 };
 }
-function makeNeedles() { // the other car has real dials, so only the needles move
-  const g = new T.Group(), s = Math.sin(14 * Math.PI / 180), c = Math.cos(14 * Math.PI / 180), red = new T.MeshBasicMaterial({ color: '#ff5a2a', toneMapped: false }), dark = new T.MeshStandardMaterial({ color: '#0b0b0c', roughness: .3 });
-  const one = z => { const o = new T.Group(), n = new T.Group(); o.matrixAutoUpdate = false; o.matrix.makeBasis(new T.Vector3(0, 0, -1), new T.Vector3(-s, c, 0), new T.Vector3(c, s, 0)); o.matrix.setPosition(.7745, .965, z); const a = new T.Mesh(new T.PlaneGeometry(.060, .0030), red), b = new T.Mesh(new T.CircleGeometry(.0085, 20), dark); a.position.x = .020; b.position.z = .0015; n.add(a); o.add(n, b); g.add(o); return n; };
-  model.add(g); cluster = { m: g, rev: one(-.285), mph: one(-.462), t: 0 };
+function makeNeedles(d) { // the other cars have real dials, so only the needles move
+  const g = new T.Group(), s = Math.sin(d.tilt * Math.PI / 180), c = Math.cos(d.tilt * Math.PI / 180), k = d.len / .06, red = new T.MeshBasicMaterial({ color: '#ff5a2a', toneMapped: false }), dark = new T.MeshStandardMaterial({ color: '#0b0b0c', roughness: .3 });
+  const one = at => { if (!at) return null; const o = new T.Group(), n = new T.Group(); o.matrixAutoUpdate = false; o.matrix.makeBasis(new T.Vector3(0, 0, -1), new T.Vector3(-s, c, 0), new T.Vector3(c, s, 0)); o.matrix.setPosition(...at); const a = new T.Mesh(new T.PlaneGeometry(d.len, .0030 * k), red), b = new T.Mesh(new T.CircleGeometry(.0085 * k, 20), dark); a.position.x = d.len / 3; b.position.z = .0015; n.add(a); o.add(n, b); g.add(o); return n; };
+  model.add(g); cluster = { m: g, rev: one(d.rev), mph: one(d.mph), max: d.max, t: 0 };
 }
 function drawCluster() {
-  if (cluster.rev) { const to = (n, v) => { n.rotation.z = (225 - 270 * clamp(v, 0, 1)) * Math.PI / 180; }; to(cluster.rev, car.rpm / 8000); to(cluster.mph, Math.abs(car.vf) * 2.23694 / 160); return; } // revs in thousands, speed in miles an hour
+  if (cluster.rev) { const to = (n, v) => { n.rotation.z = (225 - 270 * clamp(v, 0, 1)) * Math.PI / 180; }; to(cluster.rev, car.rpm / cluster.max); if (cluster.mph) to(cluster.mph, Math.abs(car.vf) * 2.23694 / 160); return; } // revs in thousands, speed in miles an hour
   const { g, tx } = cluster, k = 2000; g.clearRect(0, 0, 688, 200); g.textAlign = 'center'; g.textBaseline = 'middle';
   const dial = (off, r, v, n) => { const x = 344 + off * k, y = 100, R0 = r * k; g.strokeStyle = '#e9eef0'; for (let i = 0; i <= n; i++) { const a = (225 - 270 * i / n) * Math.PI / 180; g.lineWidth = 2; g.beginPath(); g.moveTo(x + Math.cos(a) * R0 * .82, y - Math.sin(a) * R0 * .82); g.lineTo(x + Math.cos(a) * R0 * .94, y - Math.sin(a) * R0 * .94); g.stroke(); } const a = (225 - 270 * clamp(v, 0, 1)) * Math.PI / 180; g.strokeStyle = '#ff3b2f'; g.lineWidth = 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * R0 * .8, y - Math.sin(a) * R0 * .8); g.stroke(); return [x, y, R0]; };
   dial(-.13, .03, .55, 4); dial(.13, .03, .72, 4); dial(.07, .038, clamp(car.boost, 0, 1) * .8, 8); { const [x, y, r] = [344 - .07 * k, 100, 76]; g.fillStyle = '#e9eef0'; g.font = '600 52px Saira,Arial'; g.fillText(Math.round(Math.abs(car.vf) * 3.6), x, y - 4); g.font = '500 17px Saira,Arial'; g.fillText('km/h', x, y + 32); }
@@ -280,7 +283,7 @@ const fmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' 
 let msgT = 0; const say = (t, d = 2.2) => { if (duo?.live) return duo.say(0, t, d); $('msg').textContent = t; $('msg').classList.add('on'); msgT = d; };
 // Lap times. The five best are kept for each route, with the time at every twentieth of the lap so that you can see how you compare as you go.
 const lapText = e => OPEN ? (Math.max(0, pack.goal() - Math.max(0, e.prog)) / 1000).toFixed(1) + ' km to go' : 'Lap ' + Math.min(pack.laps, Math.max(0, Math.floor(e.prog / trk.L)) + 1) + '/' + pack.laps;
-const NSP = 20, own = () => worn?.k === 'Tor' ? ' tor' : '', lapKey = last => (OPEN ? 'crossing' : KEPT ? KEPT : RING ? 'grand' : (setRoute.k ? 'climb' : 'moor') + (last && !setRoute.k ? ' short' : '')) + own(), lastLap = () => lap.n >= pack.laps - 1, topLap = () => lap.laps[lapKey(lastLap())]?.[0], lapFmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
+const NSP = 20, own = () => tagOf(worn?.k || 'Sport'), lapKey = last => (OPEN ? 'crossing' : KEPT ? KEPT : RING ? 'grand' : (setRoute.k ? 'climb' : 'moor') + (last && !setRoute.k ? ' short' : '')) + own(), lastLap = () => lap.n >= pack.laps - 1, topLap = () => lap.laps[lapKey(lastLap())]?.[0], lapFmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
 const ghostRec = k => ghostRec[k] ??= store.get('ghost.' + k, null) || false;
 function keepGhost(k, t) { const g = ghostRec(k); if (g && g.t <= t) return; try { ghostRec[k] = { t, d: pack16((q, o) => replay.at(q, o), lap.t0, lap.t0 + t) }; store.set('ghost.' + k, ghostRec[k]); } catch (e) { console.warn(e); } }
 const callGhost = () => { const k = lapKey(lastLap()); ghost?.load(k, ghostRec(k) || null); };
@@ -369,7 +372,7 @@ let brakeGlow = 0, blur = null;
 function makeWheelBlur() {
   const N = 256, isSpoke = o => /Wheel dark|Machined|Crest/.test(o.material.name), src = parts.wheelRL.children.filter(isSpoke);
   const reach = k => { const b = new T.Box3(); for (const o of parts[k].children.filter(isSpoke)) { o.geometry.computeBoundingBox(); o.updateMatrix(); b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrix)); } return b; };
-  const b0 = reach('wheelRL'), R0 = b0.max.y, sc = new T.Scene(), g = new T.Group(); for (const o of src) { const m = new T.Mesh(o.geometry, new T.MeshBasicMaterial({ color: o.material.color, side: T.DoubleSide, toneMapped: false })); o.updateMatrix(); m.matrixAutoUpdate = false; m.matrix.copy(o.matrix); g.add(m); } sc.add(g);
+  const b0 = reach('wheelRL'), R0 = b0.max.y, sc = new T.Scene(), g = new T.Group(); for (const o of src) { const m = new T.Mesh(o.geometry, new T.MeshBasicMaterial({ color: o.material.color, vertexColors: o.material.vertexColors, side: T.DoubleSide, toneMapped: false })); o.updateMatrix(); m.matrixAutoUpdate = false; m.matrix.copy(o.matrix); g.add(m); } sc.add(g);
   const c = new T.OrthographicCamera(-R0, R0, R0, -R0, .01, 4); c.position.z = 2; const rt = new T.WebGLRenderTarget(N, N, { samples: 4 }); const old = R.getClearAlpha(); R.setClearAlpha(0); R.setRenderTarget(rt); R.clear(); R.render(sc, c); const px = new Uint8Array(N * N * 4); R.readRenderTargetPixels(rt, 0, 0, N, N, px); R.setRenderTarget(null); R.setClearAlpha(old); rt.dispose();
   const out = new Uint8Array(N * N * 4), S1 = 25, arc = 36 * Math.PI / 180; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x - N / 2 + .5, dy = y - N / 2 + .5, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx); if (r > N / 2) continue; const q = [0, 0, 0, 0]; for (let k = 0; k < S1; k++) { const t = a + (k / (S1 - 1) - .5) * arc, i = (clamp(Math.round(N / 2 + Math.sin(t) * r - .5), 0, N - 1) * N + clamp(Math.round(N / 2 + Math.cos(t) * r - .5), 0, N - 1)) * 4; for (let j = 0; j < 4; j++) q[j] += px[i + j]; } const w = (y * N + x) * 4, al = q[3] / 255 || 1; for (let j = 0; j < 3; j++) out[w + j] = Math.min(255, q[j] / al); out[w + 3] = q[3] / S1; }
   const tx = new T.DataTexture(out, N, N); tx.magFilter = T.LinearFilter; tx.minFilter = T.LinearMipmapLinearFilter; tx.generateMipmaps = true; tx.needsUpdate = true; const mat = new T.MeshStandardMaterial({ map: tx, transparent: true, metalness: .55, roughness: .38, depthWrite: false, opacity: 0 });
@@ -382,9 +385,9 @@ function spinWheels() {
 function pose(dt) {
   spinWheels(); if (parts.under) { const c = car.toB(cam.position.x - car.p[0], cam.position.y - car.p[1], cam.position.z - car.p[2]); parts.under.visible = c[1] + car.c.cg < .45; } // only drawn when the camera can see under the car
   rig.position.set(...car.p); rig.quaternion.set(...car.q); ['FL', 'FR', 'RL', 'RR'].forEach((k, i) => { const w = car.wh[i], y = car.c.cg - clamp(w.contact ? w.d : car.c.cg + worn.r.hang, ...worn.r.strut) + w.R, n = parts['wheel' + k], c = parts['caliper' + k]; n.position.y = y; n.rotation.set(0, -w.steer, blur.ang[i]); if (c) { c.position.y = y; c.rotation.set(0, -w.steer, 0); } });
-  const s = parts.steer; q1.setFromAxisAngle(v2.set(.9163, .4006, 0), -car.steer * car.c.steer * .8); s.quaternion.copy(q1);
+  const s = parts.steer; q1.setFromAxisAngle(v2.set(...(worn.r.rake || [.9163, .4006, 0])), -car.steer * car.c.steer * .8); s.quaternion.copy(q1);
   man.near.visible = cam.position.distanceToSquared(rig.position) < 4900 && !pack.me.crashed; man.inside(S.cam === 3 && !pack.me.boom && state !== 'menu' && !film.on && !G.free); man.update(-car.steer * car.c.steer * .8, dt, { side: car.acc[0], fore: car.acc[2] }); // cornering leans the head outwards, braking tips it forwards
-  const on = car.in.brake > .03 || state === 'menu' ? 1 : 0; brakeGlow = lerp(brakeGlow, on, .4); mats['Light bar red'].emissiveIntensity = 1.2 + brakeGlow * 5; mats['Reflector red'].emissive.setRGB(1, .02, .015); mats['Reflector red'].emissiveIntensity = .12 + brakeGlow * 1.3; mats['LED white'].emissiveIntensity = 2.2; if (pack.me.crashed) mats['Light bar red'].emissiveIntensity = mats['Reflector red'].emissiveIntensity = mats['LED white'].emissiveIntensity = 0;
+  const on = car.in.brake > .03 || state === 'menu' ? 1 : 0; brakeGlow = lerp(brakeGlow, on, .4); mats['Light bar red'].emissiveIntensity = 1.2 + brakeGlow * 5; mats['Reflector red'].emissive.setRGB(1, .02, .015); mats['Reflector red'].emissiveIntensity = .12 + brakeGlow * 1.3; mats['LED white'].emissiveIntensity = 2.2; if (mats['Lamp bowl']) mats['Lamp bowl'].emissiveIntensity = pack.me.crashed ? 0 : 2.2 * Math.min(1, LK.lamps); if (pack.me.crashed) mats['Light bar red'].emissiveIntensity = mats['Reflector red'].emissiveIntensity = mats['LED white'].emissiveIntensity = 0;
   const g = trk.ground(car.p[0], car.p[2], car.cg); const n = v1.set(g.nx, g.ny, g.nz), z = v2.set(car.m[2], car.m[5], car.m[8]); z.addScaledVector(n, -z.dot(n)).normalize(); v3.crossVectors(n, z); M1.makeBasis(v3, n, z); fx.blob.quaternion.setFromRotationMatrix(M1); const up = clamp(1 - (car.p[1] - g.h - (car.m[4] < 0 ? worn.r.over : worn.r.up)) * 2, 0, 1); fx.blob.material.opacity = .6 * up; fx.blob.position.set(car.p[0], g.h + .012, car.p[2]).addScaledVector(z, worn.r.shade);
 }
 
@@ -504,7 +507,7 @@ function weather(dt) { // one look for the whole race, or a slow turn from one t
 function headlamps(c, own = car, dt = 0) { // the four nearest cars carry light: yours, and three more
   sky.search(duo.live && duo.e.prog > pack.me.prog ? duo.e.car : car, c, dt); if (LK.lamps < .01) { world.aim(); return; } const L = pack.all.filter(e => (e.out < 2 || e.car === own) && !e.crashed).map(e => [e.car === own ? -1 : Math.hypot(e.car.p[0] - c.x, e.car.p[2] - c.z), e]).sort((a, b) => a[0] - b[0]).slice(0, 4);
   for (let k = 0; k < 4; k++) { const e = L[k]?.[1]; if (!e) { HL[k * 8 + 3] = HL[k * 8 + 7] = 1e-6; continue; }
-    const c = e.car, m = c.m, [fl, fr, rl, rr] = [0, 1, 2, 3].map(i => c.broken?.[i] ? 0 : .5), w = c.toW((fr - fl) * 2 * c.c.lamps[1][0], ...c.c.beam), p = c.p, I = (950 + 350 * LK.rain) * LK.lamps; // a smashed lamp gives no light, and with one left the beam comes from that side
+    const c = e.car, m = c.m, [fl, fr, rl, rr] = [0, 1, 2, 3].map(i => c.broken?.[i] ? 0 : .5), w = c.toW((fr - fl) * 2 * c.c.lamps[1][0], ...c.c.beam), p = c.p, I = (950 + 350 * LK.rain) * LK.lamps * (c.c.glow || 1); // a smashed lamp gives no light, and with one left the beam comes from that side
     HL.set([p[0] + w[0], p[1] + w[1], p[2] + w[2], I * (fl + fr) || 1e-6, -m[2], -m[5] - .012, -m[8], I * (rl + rr) * (c.in.brake > .05 ? .0112 : .0022) || 1e-6], k * 8); }
   world.aim();
 }

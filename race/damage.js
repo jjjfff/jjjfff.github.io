@@ -74,7 +74,7 @@ export function makeDamage({ table }) {
   }
 
   // the lamps: front left, front right, rear left, rear right. A hard knock close by, or enough scuffing, puts a lamp out for good, and then all of it goes dark: the glow, the flare and the light it throws
-  const LAMP = /(LED white|Light bar red|(led|tail)\|\d)$/;
+  const LAMP = /(LED white|Lamp bowl|Light bar red|(led|tail)\|\d)$/;
   function knockLamps(e, p, v) { const M = e.meshes.filter(m => LAMP.test(m.key)), dead = [0, 0, 0, 0], all = [0, 0, 0, 0], near = [9, 9, 9, 9];
     for (const m of M) { const P = m.geo.attributes.position, n = P.count, S = m.s, [ox, oy, oz] = m.o, h = m.bent?.h; m.lamp ||= Int8Array.from({ length: n }, (_, i) => (P.getX(i) * S + ox < 1 ? 0 : 2) + (P.getZ(i) * S + oz > 0 ? 0 : 1));
       for (let i = 0; i < n; i++) { const k = m.lamp[i]; near[k] = Math.min(near[k], Math.hypot(P.getX(i) * S + ox - p[0], (P.getY(i) * S + oy - p[1]) * .5, P.getZ(i) * S + oz - p[2])); all[k]++; if (h) dead[k] += clamp((h[i * 4] / 255 - .28) / .22, 0, 1); } }
