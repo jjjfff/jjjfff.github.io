@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#14171a"><meta name="robots" content="noindex">
+<title>Controller</title>
+<style>
+@font-face{font-family:Saira;src:url(lib/saira.woff2) format('woff2');font-weight:100 900}
+*{box-sizing:border-box;margin:0}html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{--c:#8b9298;position:fixed;inset:0;background:#14171a;color:#f6f5f1;font:500 16px/1.3 Saira,system-ui,sans-serif;display:flex;flex-direction:column;gap:12px;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+header{border-radius:10px;background:#20252a;padding:8px 16px;text-align:center}.on header{background:var(--c);color:#14171a}#big{font-size:24px;font-weight:700}#small:empty{display:none}
+main{flex:1;min-height:0;display:flex;gap:12px}#steer{flex:1.4;min-width:0;border-radius:14px;background:#20252a;display:flex;align-items:center;justify-content:center;touch-action:none}
+#rail{width:168px;max-width:90%;height:16px;border-radius:8px;background:#ffffff24;display:flex;align-items:center;justify-content:center}#thumb{width:56px;height:56px;flex:none;border-radius:50%;background:var(--c)}
+#pedals{flex:1;min-width:0;display:flex;gap:12px}#pedals div{flex:1;border-radius:14px;background:#20252a;display:flex;align-items:end;justify-content:center;padding-bottom:18px;font-size:17px;font-weight:700;touch-action:none}#pedals #gas{flex:1.3}#gas.down{background:#2f8f57}#brake.down{background:#b83a32}
+</style></head><body>
+<header role="status"><p id="big">Connecting</p><p id="small"></p></header>
+<main><div id="steer"><div id="rail"><div id="thumb"></div></div></div><div id="pedals"><div id="brake">Brake</div><div id="gas">Gas</div></div></main>
+<script src="lib/peerjs.min.js"></script><script type="module" src="pad.js"></script></body></html>
