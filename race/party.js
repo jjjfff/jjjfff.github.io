@@ -5,11 +5,11 @@ import { enter, choose } from './relay.js';
 import { qrcode } from './qrcode.js';
 const STILL = { steer: 0, gas: 0, brake: 0, hand: 0, gun: 0 }, LOST = 500, FREE = 8000; // ms without news before a phone counts as lost, and before its place can go to someone else while everyone is still joining
 
-export function makeParty({ tell: news, places = 2 }) { // tell(): what a phone should show, such as { battle, stage }. places: how many can play
+export function makeParty({ tell: news, places = 4 }) { // tell(): what a phone should show, such as { battle, stage }. places: how many can play
   const me = code(12), phones = new Map(), seats = [0, 1, 2, 3].slice(0, places).map(n => ({ n, kind: '', phone: '', link: null, pad: '', padName: '', names: null, live: false, heard: 0, seq: 0, in: STILL, resets: 0, rockets: 0 }));
   let link = LINK.test(sessionStorage.link || '') ? sessionStorage.link : '', relay = null, up = false, begun = false, racing = 0, art = ''; // racing: how many are in the race that is on, or 0 while people join
   const Q = { seats, status: 'Getting ready', link: '', onChange() { } }, say = t => { Q.status = t; Q.onChange(); };
-  const empty = s => Object.assign(s, { kind: '', phone: '', link: null, pad: '', padName: '', names: null, live: false, in: STILL });
+  const empty = s => Object.assign(s, { kind: '', phone: '', link: null, pad: '', padName: '', names: null, pair: false, live: false, in: STILL });
 
   // ---------- the QR code
   function show() {
@@ -64,12 +64,19 @@ export function makeParty({ tell: news, places = 2 }) { // tell(): what a phone 
   }
   setInterval(() => { if (up) for (const l of phones.values()) if (!l.gone) { const b = new Uint8Array([PING, 0]); direct(l) ? l.dc.send(b) : relay.bytes(b, l.phone); } }, 1000); // so that a phone knows we are still here
 
-  // ---------- controllers. L: every one that is connected, from pads.js
-  Q.join = p => { // true if this press took a place. A controller that comes back under another number gets its old place
-    if (seats.some(s => s.pad === p.key)) return false; const s = seats.find(s => s.kind === 'pad' && !s.live && (!racing || s.n < racing)) || seats.find(s => !s.kind) || !racing && seats.find(away); if (!s) return false;
-    if (s.link) drop(s.link); empty(s); Object.assign(s, { kind: 'pad', pad: p.key, padName: p.kind, names: p.names, live: true }); Q.onChange(); return true; };
-  Q.look = L => { // a controller that switches off keeps its place during a race
-    for (const s of seats) if (s.kind === 'pad') { const on = L.some(p => p.key === s.pad); if (on !== s.live) { s.live = on; s.since = performance.now(); Q.onChange(); } else if (!on && !racing && performance.now() - s.since > FREE) { empty(s); Q.onChange(); } } if (racing) for (const p of L) if (p.used) Q.join(p); };
+  // ---------- controllers. L: every one that is connected, from pads.js. A pair of Joy-Cons is one player's if they press anything on it, and two players' once somebody presses SL or SR,
+  // which can only be reached on a Joy-Con that is out of the grip and held sideways
+  const on = key => seats.find(s => s.kind === 'pad' && s.pad === key), born = new Map(), rail = p => p.v.hand > .5 || p.v.gun > .5;
+  const take = (s, p) => { if (s.link) drop(s.link); empty(s); Object.assign(s, { kind: 'pad', pad: p.key, padName: p.kind, names: p.names, pair: p.pair, live: true }); Q.onChange(); };
+  const split = p => p.pair && seats.some(s => s.kind === 'pad' && (s.pad === p.key + 'left' || s.pad === p.key + 'right')), spare = p => !on(p.key) && !(p.whole && on(p.whole)) && !split(p);
+  function join(p) { // a controller on which something is pressed and that nobody is using yet
+    if (p.whole && on(p.whole)) { if (!racing && rail(p)) take(on(p.whole), p); return; } if (!spare(p)) return;
+    if (p.whole && !rail(p) && !on(p.whole + (p.kind === 'left' ? 'right' : 'left'))) return; // the pair is still whole
+    const s = seats.find(s => s.kind === 'pad' && !s.live && (!racing || s.n < racing)) || seats.find(s => !s.kind) || !racing && seats.find(away); if (s) take(s, p); }
+  Q.look = L => { // a controller that switches off keeps its place during a race. It may come back under another number, or as half of a pair
+    const now = performance.now(); for (const k of born.keys()) if (!L.some(p => p.key === k)) born.delete(k); for (const p of L) if (!born.has(p.key)) born.set(p.key, now); // since when each has been here
+    for (const s of seats) if (s.kind === 'pad') { const live = L.some(p => p.key === s.pad), back = !live && L.find(p => p.kind === s.padName && spare(p) && born.get(p.key) >= s.last); if (live) s.last = now; if (back) take(s, back); else if (live !== s.live) { s.live = live; s.since = performance.now(); Q.onChange(); } else if (!live && !racing && performance.now() - s.since > FREE) { empty(s); Q.onChange(); } }
+    for (const p of L) if (p.used) join(p); };
   Q.padOf = (n, L) => seats[n].kind === 'pad' ? L.find(p => p.key === seats[n].pad) : undefined;
 
   Q.names = n => seats[n].names; // what is printed on this player's buttons

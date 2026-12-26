@@ -18,7 +18,7 @@ const kind = b => /^(fStart|fBattle|fGo|fRace|fTwo|fParty|pGo|go|next)$/.test(b.
 addEventListener('click', e => { const b = e.target.closest?.('button,.hit,a'); if (b && !b.disabled && !quiet && !b.closest('#pads,.half') && b.id !== 'bReset' && b.id !== 'bCam' && !b.classList.contains('back')) click(kind(b)); }, true);
 
 // ---------------------------------------------------------------- the button that is picked out
-export const menus = { pad: null, join: () => false, two: () => false, driving: () => false, onKind() { } }; let sel = null, held = { d: '', t: 0 }, box = null;
+export const menus = { pad: null, two: () => false, driving: () => false, onKind() { } }; let sel = null, held = { d: '', t: 0 }, box = null;
 const front = () => { for (const id of ['settings', 'front', 'rp', 'menu']) { const e = $(id); if (e && !e.hidden && e.getClientRects().length && getComputedStyle(e).display !== 'none') { const s = id === 'front' ? e.querySelector('section:not([hidden])') : e; if (s) return s; } } return null; };
 const all = s => [...s.querySelectorAll('button,input,a')].filter(b => !b.disabled && b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden');
 const FIRST = ['#fStart', '#fList [aria-checked=true]', '#fRow:not([hidden]) .main', '#fPaint [aria-checked=true]', '#go', '#rpP'];
@@ -36,8 +36,8 @@ function back() { for (const id of ['sBack', 'fBack', 'pBack', 'rpX']) { const b
 const press = presses(); let live = false;
 function poll(t) {
   requestAnimationFrame(poll); const L = readPads(menus.two()), s = menus.driving() ? null : front(); for (const p of L) if (p.used) { if (menus.pad?.kind !== p.kind || menus.pad.key !== p.key) { menus.pad = p; tips(); menus.onKind(); } menus.pad = p; }
-  if (s !== box) { box = s; mark(null); live = false; if (box && menus.pad) start(); tips(); } if (!box || !L.length) return; if (!live) { press.sync(L); live = true; return; }
-  let d = ''; for (const p of L) { const h = press.read(p); for (const k in p.dir) if (p.dir[k]) d = k; if (!p.used) continue; if (box.id === 'f-party') { if (menus.join(p, h)) { d = ''; continue; } } if (h.ok) choose(); else if (h.back) back(); else if (h.pause) { const b = box.querySelector('#go,#fStart,#fGo,#fRow .main'); if (b?.getClientRects().length) b.click(); } if (h.ok || h.back || h.pause) return; }
+  if (s !== box) { box = s; mark(null); live = false; if (box && menus.pad) start(); tips(); } if (!box || !L.length || box.id === 'f-party') return; /* players are trying their buttons there, see lobby.js */ if (!live) { press.sync(L); live = true; return; }
+  let d = ''; for (const p of L) { const h = press.read(p); for (const k in p.dir) if (p.dir[k]) d = k; if (!p.used) continue; if (h.ok) choose(); else if (h.back) back(); else if (h.pause) { const b = box.querySelector('#go,#fStart,#fGo,#fRow .main'); if (b?.getClientRects().length) b.click(); } if (h.ok || h.back || h.pause) return; }
   if (!d) { held.d = ''; return; } if (d !== held.d) { held = { d, t: t + 380 }; move(d); } else if (t > held.t) { held.t = t + 110; move(d); }
 }
 function tips() { // which button does what, once a controller is in use
