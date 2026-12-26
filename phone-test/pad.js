@@ -41,7 +41,8 @@ async function offer() {
   try { await c.setLocalDescription(); } catch (e) { if (pc === c) console.warn('direct link', e); return; } if (pc !== c) return; tell({ offer: c.localDescription.sdp }); // it may have been given up while it was getting ready
   setTimeout(async () => { if (pc !== c || direct()) return; try { tell({ tried: words(await probe(c), 'Phone', 'Laptop') + '\nAllowed: ' + await allowed() }); } catch { /* only for the readout */ } if (pc === c && !direct() && goes < 3) offer(); }, 9000);
 }
-const send = () => { if (!linked()) return; const now = performance.now(), d = direct(); if (now - sent < (d ? 0 : BEAT.relay - 4)) return; sent = now; const b = packInput(seq = seq + 1 & 65535, input); d ? dc.send(b) : relay.bytes(b); };
+const send = urgent => { // urgent: a pedal going down or up. It goes at once, because a press has only the one moment to be felt
+  if (!linked()) return; const now = performance.now(), d = direct(); if (!urgent && now - sent < (d ? 0 : BEAT.relay - 4)) return; sent = now; const b = packInput(seq = seq + 1 & 65535, input); d ? dc.send(b) : relay.bytes(b); };
 setInterval(() => { if (performance.now() - sent > (direct() ? BEAT.direct : BEAT.relay) - 4) send(); }, 8);
 
 // ---------- the controls. A change is sent at once rather than waiting for the next beat
@@ -50,7 +51,7 @@ setInterval(() => { if (performance.now() - sent > (direct() ? BEAT.direct : BEA
   el.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; el.setPointerCapture(id); from = e.clientX; put(0); });
   el.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const d = e.clientX - from; if (Math.abs(d) > SPAN * 1.25) from += d - Math.sign(d) * SPAN * 1.25; put(clamp((e.clientX - from) / SPAN, -1, 1)); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, e => { if (e.pointerId === id) { id = null; put(0); } }); }
-for (const k of ['gas', 'brake']) { const el = $(k), down = new Set(), set = () => { input[k] = down.size ? 1 : 0; el.classList.toggle('down', !!down.size); send(); };
+for (const k of ['gas', 'brake']) { const el = $(k), down = new Set(), set = () => { input[k] = down.size ? 1 : 0; el.classList.toggle('down', !!down.size); send(true); };
   el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); down.add(e.pointerId); set(); });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, e => { if (down.delete(e.pointerId)) set(); }); }
 for (const n of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
