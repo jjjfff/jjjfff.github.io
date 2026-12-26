@@ -1,6 +1,6 @@
 // The laptop: shows the QR code, gives each phone a place, and measures how quickly the phones' controls arrive.
 import { COLOURS, PREFIX, RTC, INPUT, PING, code, readInput, newer } from './shared.js';
-import { probe, words } from './probe.js';
+import { probe, words } from './probe.js?v=3';
 const $ = i => document.getElementById(i), LOST = 500, WINDOW = 5000; // ms without news before a phone counts as lost, and how far back the numbers look
 let room = sessionStorage.room ||= code(10), peer = null, tries = 0;
 
@@ -71,7 +71,10 @@ function watch(conn) {
 }
 function help(r) {
   $('help').hidden = false; $('tried').textContent = words(r); $('allow').hidden = !r.hidden;
-  $('why').textContent = r.hidden ? 'A phone found this laptop, but the browser is hiding the laptop’s local address and the network probably isn’t passing on its stand-in name. Showing the address usually fixes it. Browsers tie that to the microphone permission. Nothing is recorded or sent.' : 'A phone knows this laptop’s real address and still can’t get through. The network, a VPN or the laptop’s firewall is probably keeping the two apart.';
+  const blocked = 'The network is probably keeping the two apart: look in the router’s app for device isolation or a guest network, and turn off any VPN.';
+  $('why').textContent = !r.hidden ? 'The phone has this laptop’s real address and still can’t get through. ' + blocked
+    : r.phoneShown && r.sent && !r.answered ? 'This laptop has the phone’s address, but nothing it sends gets an answer. ' + blocked + ' You can also let the phone try from its end. For that the browser has to show this laptop’s address, which it ties to the microphone permission. Nothing is recorded or sent.'
+      : 'A phone found this laptop, but the browser is hiding the laptop’s local address and the network probably isn’t passing on its stand-in name. Showing the address usually fixes it. Browsers tie that to the microphone permission. Nothing is recorded or sent.';
 }
 function linked() { $('help').hidden = true; mic?.getTracks().forEach(t => t.stop()); mic = null; }
 $('allow').onclick = async () => {
