@@ -7,7 +7,7 @@ export const LEVELS = { Club: .90, Pro: .985, Elite: 1.03 }, SLACK = { Club: .05
 const TUNE = { Elite: [1.14, 1.06] }; // the quickest rivals also have a little more engine and grip than you. Your own car is never changed.
 export const RIVALS = [['Wren', 'Red'], ['Idris', 'Yellow'], ['Maeve', 'Blue'], ['Tomas', 'Green'], ['Priya', 'Orange'], ['Callum', 'White'], ['Noor', 'Violet']];
 // The cars are far from equal, so a rival in another kind of car is evened up with yours: [engine, grip] by your car, then by theirs. A third number is the grip its driver counts on in a bend, where that is less, because the SUV is tall and goes up on two wheels. Yours is never changed.
-export const EVEN = { Sport: { Sport: null, Merlin: [1.6, 1.18], Tor: [3.1, 1.10, 1.01] }, Merlin: { Sport: [.54, .94], Merlin: null, Tor: [1.75, 1.08, 1.02] }, Tor: { Sport: [.37, .86], Merlin: [.66, .93], Tor: null } };
+export const EVEN = { Sport: { Sport: null, Merlin: [1.6, 1.18], Tor: [3.1, 1.10, 1.01], Crag: [3.3, 1.14, 1.01] }, Merlin: { Sport: [.54, .94], Merlin: null, Tor: [1.75, 1.08, 1.02], Crag: [1.7, 1.08, .98] }, Tor: { Sport: [.37, .86], Merlin: [.66, .93], Tor: null, Crag: [1.0, 1.02, .97] }, Crag: { Sport: [.36, .85], Merlin: [.62, .91], Tor: [.88, .94], Crag: null } };
 const EDGE = HALF - 1.0, SIDE = 2.2; // how far out a driver will put the car, and the room left beside another
 const RAD = .93; // three circles stand in for the body when cars touch
 

@@ -1,4 +1,4 @@
-// Vehicle dynamics. CAR is the rear-engined sports car, TOR the SUV and MERLIN the rally car. No rendering here, so it also runs under Node for testing.
+// Vehicle dynamics. CAR is the rear-engined sports car, TOR the SUV, MERLIN the rally car and CRAG the pickup. No rendering here, so it also runs under Node for testing.
 // Body axes: x right, y up, -z forward. Origin at the centre of gravity.
 // Figures marked * are published ones for a car of this kind; the rest are estimates.
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -73,6 +73,31 @@ export const MERLIN = {
   dial: { max: 10000, red: 8600, hot: 8100 }, hum: [600, .80], pipes: [[-.225, -.17, 2.13]],
   pace: .86, eye: [.06, .10, .04],
   shell: [[.46, .88, -.1], [.46, .89, .3], [.44, .88, .9], [.60, .66, -.35], [.62, .60, 1.4], [.60, .46, -.7], [.62, .40, -1.35], [.66, .52, 1.6], [.70, .44, 2.1], [.77, .24, .3], [.78, .10, -1.6], [.85, .13, -1.1], [.86, .16, 1.2], [.76, -.25, -1.6], [.80, -.26, -.7], [.80, -.26, .7], [.76, -.18, 2.0]].flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])
+};
+// The Varkane Crag: a double-cab pickup with a big turbo diesel, a six-speed automatic and four-wheel drive. Tall, long and heavy, so it pulls hard from low revs but needs its braking done early.
+export const CRAG = {
+  mass: 2110 + 75,                  // * kerb weight of a truck of this kind plus a driver
+  L: 3.085, front: .56,             // * wheelbase; share of weight on the front axle with an empty bed
+  cg: .64, tf: 1.50, tr: 1.50,      // cg height, a little lower than a real one so that it leans rather than falls over; track
+  I: [3900, 4100, 860],
+  Rf: .383, Rr: .383,               // rolling radius as modelled (265/60 R18*)
+  gears: [3.600, 2.090, 1.488, 1.000, .687, .580], rev: 3.732, final: 3.909, // *
+  idle: 800, redline: 4400,
+  CdA: 1.10, liftR: .10, liftF: .10,
+  steer: 14.8,
+  maxSteer: .60,
+  tq: [[0, 0], [600, 150], [1000, 300], [1300, 420], [1600, 500], [2800, 500], [3000, 477], [3400, 421], [3900, 340], [4200, 250], [4500, 0]], power: 500, // * 500 Nm 1600-2800, 150 kW at 3400
+  awd: true, eff: .86, shift: .28, lag: [1100, .12, 700], drag: [18, .013], stall: [1000, 1200], sync: 800,
+  auto: { up: [1600, 2400], lat: [5.5, 4000], dn: [2100, 1600], low: 950 }, over: 4300,
+  k: [44000, 37000], db: [3000, 2500], dr: [4700, 3900], bar: [19000, 12000], bump: [.10, 230000],
+  wI: [1.9, 1.9], mu: [.96, .97], F0: [6000, 4715], ap: [.142, .132], kp: .10, brake: [3400, 1750], hand: 2700,
+  esc: [1500, .88], lock: [.95, .128], help: .88, under: .0036,
+  body: [-2.39, 2.97], sill: -.32, pts: [[-.84, 0, -2.10], [.84, 0, -2.10], [-.90, 0, 2.70], [.90, 0, 2.70], [0, 0, -2.40], [0, 0, 2.98]], touch: [-1.42, .29, 2.00],
+  lamps: [[-.64, .405, -2.02], [.64, .405, -2.02], [-.76, .415, 2.86], [.76, .415, 2.86]], beam: [.405, -2.20], tall: [-.60, 1.30],
+  dial: { max: 5000, red: 4400, hot: 4100 }, hum: [560, .70], pipes: [],
+  most: 1.08,
+  pace: .72, eye: [1.10, 1.25, .15], room: 1.2, // room: how much further back the camera sits, because it is long
+  shell: [[0.56, 1.15, -0.2], [0.58, 1.16, 0.9], [0.62, 1.08, 1.35], [0.58, 1.04, -0.45], [0.76, 0.6, -0.9], [0.8, 0.58, 1.3], [0.6, 0.56, -1.2], [0.72, 0.48, -1.9], [0.86, 0.52, 2.2], [0.8, 0.54, 2.85], [0.62, 0.16, 2.95], [0.76, 0.14, -2.25], [0.95, 0.18, -1.35], [0.95, 0.18, 1.72], [0.93, -0.3, -0.8], [0.93, -0.3, 1.1]].flatMap(([x, y, z]) => [[-x, y, z], [x, y, z]])
 };
 // How wet the road is, 0 dry to 1 streaming. Damp costs a little grip, rain about a quarter, and more at high speed as the tyres start to ride up on the water. Wet grass is worse still.
 export const ROAD = { wet: 0 };

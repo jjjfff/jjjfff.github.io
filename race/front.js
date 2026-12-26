@@ -6,7 +6,7 @@ const $ = i => document.getElementById(i), NS = 'http://www.w3.org/2000/svg', el
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('moorloop.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('moorloop.' + k, JSON.stringify(v)); } catch { } } };
 export const PAINTS = { Silver: ['#b4b8be', .88, .24], Black: ['#08080a', .3, .2], Red: ['#a80a0c', 0, .3], Blue: ['#0f3f8c', .5, .26], Green: ['#0f4a30', .45, .26], Yellow: ['#e2ac08', 0, .3], Chalk: ['#b3b1a8', 0, .32], Orange: ['#d1480a', 0, .3], White: ['#d4d4ce', 0, .28], Violet: ['#3d1a5c', .5, .26] }; // colour, metal, roughness
-export const CARS = { Sport: 'Sports car', Tor: 'Varkane Tor', Merlin: 'Varkane Merlin' }; // the cars you can choose. Only the first comes in your colour
+export const CARS = { Sport: 'Sports car', Tor: 'Varkane Tor', Merlin: 'Varkane Merlin', Crag: 'Varkane Crag' }; // the cars you can choose. Only the first comes in your colour
 export const tagOf = k => k === 'Sport' ? '' : ' ' + k.toLowerCase(); // each car keeps its own times: this goes after the name of the course
 export const next = (() => { try { const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('route')) return null; history.replaceState(null, '', location.pathname + location.search); return q; } catch { return null; } })(); // set when the game has just reloaded itself to change course
 const saved = store.get('set', {}), fmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
