@@ -37,6 +37,10 @@ export function mix(a, b, t) {
   L.sun = L.sunI <= 1.2 ? 0 : Math.min(1, (L.sunI - 1.2) / 1.3); // how much of the real sun shadows to use
   LK.set([...L.far, L.low, ...L.near, L.base, L.top, L.ref, L.leaf, L.sunI, L.wet, L.win, L.glow, L.day, ...L.amb, L.lamps > .01 ? 1 : 0, A.sky, B.sky, t, L.dim, ...L.disc, L.street, ...L.blob, L.sun, L.con, L.sat, L.push, L.warm, L.rain, L.flare, L.lamps > .5 && !L.sun ? 1 : 0, 0]);
 }
+// A thunderstorm is the rain of the same time and place, made darker. storm: 0 or 1, read by storm.js for the lightning and by weather.js for heavier, slanting rain
+for (const k in P) P[k].storm = 0;
+for (const t in LOOKS) { const r = P[LOOKS[t].Rain], k = r.day > .4 ? .42 : r.day > .12 ? .62 : .85, dim = a => a.map(x => x * k); P[LOOKS[t].Rain + 'storm'] = { ...r, storm: 1, far: dim(r.far), near: dim(r.near), amb: dim(r.amb), hi: r.hi * (.35 + .65 * k), sunI: r.sunI * k, env: r.env * (.5 + .5 * k), day: r.day * (.3 + .7 * k), dim: r.dim * k, street: Math.max(r.street, .9), lamps: Math.max(r.lamps, 1.05), sky: 6, fog: r.fog * 1.1 }; LOOKS[t].Thunderstorm = LOOKS[t].Rain + 'storm'; }
+WEATHERS.splice(WEATHERS.indexOf('Rain') + 1, 0, 'Thunderstorm');
 mix('film', 'film', 0);
 export const at = (turn, p) => { let i = 1; while (i < turn.length - 1 && p > turn[i][0]) i++; const [x, a] = turn[i - 1], [y, b] = turn[i], t = Math.min(1, Math.max(0, (p - x) / (y - x))); return a === b || t >= 1 ? [b, b, 0] : [a, b, t * t * (3 - 2 * t)]; };
 export const share = u => { u.uLK = { value: LK }; u.uHL = { value: HL }; return u; };
