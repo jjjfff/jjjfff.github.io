@@ -11,16 +11,16 @@ export const tagOf = k => k === 'Sport' ? '' : ' ' + k.toLowerCase(); // each ca
 export const next = (() => { try { const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('route')) return null; history.replaceState(null, '', location.pathname + location.search); return q; } catch { return null; } })(); // set when the game has just reloaded itself to change course
 const saved = store.get('set', {}), fmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 
-export const front = { on: true, at: '', mode: ['xmas', 'battle'].includes(next?.get('mode')) ? next.get('mode') : '', onMode() { }, onBattle() { }, route: COURSES[next?.get('route')] ? next.get('route') : COURSES[saved.route] ? saved.route : 'Hill climb', paint: PAINTS[next?.get('paint')] ? next.get('paint') : PAINTS[saved.paint] ? saved.paint : 'Silver', car: CARS[next?.get('ride')] ? next.get('ride') : CARS[saved.car] ? saved.car : 'Sport', onPaint() { }, onCar() { }, onScreen() { }, onRace() { }, onTwo() { }, onWatch() { }, onCourse: null, onMap() { } }; sound.on = saved.sound !== 'Off';
-let picked; front.picked = new Promise(r => { picked = r; }); // settles once there is a course to build
+export const front = { on: true, at: '', mode: ['xmas', 'battle'].includes(next?.get('mode')) ? next.get('mode') : '', onMode() { }, onBattle() { }, route: COURSES[next?.get('route')] ? next.get('route') : COURSES[saved.route] ? saved.route : 'Hill climb', paint: PAINTS[next?.get('paint')] ? next.get('paint') : PAINTS[saved.paint] ? saved.paint : 'Silver', car: CARS[next?.get('ride')] ? next.get('ride') : CARS[saved.car] ? saved.car : 'Sport', onPaint() { }, onCar() { }, onScreen() { }, onRace() { }, onTwo() { }, onParty() { }, onWatch() { }, onCourse: null, onMap() { } }; sound.on = saved.sound !== 'Off';
+let from = '', picked; front.picked = new Promise(r => { picked = r; }); // settles once there is a course to build
 
 function show(at) {
   if (front.at === at) return; front.at = at; front.on = !!at && at !== 'home'; const f = $('front'); f.hidden = !at; f.dataset.at = at; for (const s of f.querySelectorAll('section')) s.hidden = s.id !== 'f-' + (at === 'home' ? 'garage' : at); // home is the same screen with the real course behind it
   if (at === 'map') { size(); choose(front.route, true); } front.onScreen(at);
 }
-front.close = () => show('');
-let from = ''; front.home = () => show('home'); front.map = done => { from = front.at; front.onCourse = done; show('map'); }; front.done = () => show(from); // the map again, from the first screen and back
-front.about = (route, line, two) => { front.route = route; $('fCourse').textContent = route; $('fSum').textContent = line; $('fRace').classList.toggle('main', !two); $('fTwo').classList.toggle('main', !!two); };
+front.close = () => show(''); front.show = at => { if (front.at !== at) from = front.at; show(at); }; front.up = () => show(from); // another screen over the first one, and back again
+front.home = () => show('home'); front.map = done => { from = front.at; front.onCourse = done; show('map'); }; front.done = () => show(from); // the map again, from the first screen and back
+front.about = (route, line, players) => { front.route = route; $('fCourse').textContent = route; $('fSum').textContent = line; for (const [id, n] of [['fRace', '1'], ['fTwo', '2'], ['fParty', 'party']]) $(id).classList.toggle('main', players === n || n === '1' && !players); };
 front.progress = (msg, v) => { $('lm').textContent = msg; if (v !== undefined) $('lp').value = v; };
 front.fail = () => { $('lm').textContent = 'The game did not load. Reload the page to try again.'; $('lp').hidden = true; if (front.at !== 'garage') show('garage'); };
 front.ready = () => { $('load').hidden = true; $('fRow').hidden = $('fChange').hidden = false; $('fArms').hidden = front.mode === 'xmas'; $('f-garage').classList.add('ready'); };
@@ -64,6 +64,6 @@ const mode = m => { front.mode = m; document.body.classList.toggle('xmas', m ===
 $('fStart').onclick = () => { mode(''); show('map'); }; $('fSanta').onclick = () => { mode('xmas'); show('map'); }; $('fMode').onclick = () => front.onMode(); $('fBattle').onclick = () => { mode('battle'); show('map'); }; $('fArms').onclick = () => { mode(front.mode ? '' : 'battle'); front.onBattle(); };
 $('fGo').onclick = () => { if (front.onCourse) { front.onCourse(front.route); return; } garage(); };
 $('fBack').onclick = () => { if (front.onCourse) front.done(); else show('title'); };
-$('fRace').onclick = () => front.onRace(); $('fWatch').onclick = () => front.onWatch(); $('fTwo').onclick = () => front.onTwo(); $('fChange').onclick = () => front.onMap(); $('fSet').onclick = () => { $('settings').hidden = false; }; $('fFull').onclick = () => $('full').click(); if (!document.fullscreenEnabled) $('fFull').hidden = true;
+$('fRace').onclick = () => front.onRace(); $('fWatch').onclick = () => front.onWatch(); $('fTwo').onclick = () => front.onTwo(); $('fParty').onclick = () => front.onParty(); $('fChange').onclick = () => front.onMap(); $('fSet').onclick = () => { $('settings').hidden = false; }; $('fFull').onclick = () => $('full').click(); if (!document.fullscreenEnabled) $('fFull').hidden = true;
 addEventListener('error', e => { if (e.target?.src?.endsWith('main.js')) front.fail(); }, true);
 paint(front.paint); ride(front.car, true); if (next) garage(); else show('title');

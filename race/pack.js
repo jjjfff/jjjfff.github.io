@@ -14,7 +14,7 @@ const RAD = .93; // three circles stand in for the body when cars touch
 export function makePack(T, me, roster = RIVALS) {
   const P = { T, cars: [], all: [], t: 0, on: false, idle: 0, laps: 1, level: 'Pro' }, L = T.L;
   const entry = (car, name, paint, skill) => ({ car, name, paint, skill, prog: 0, s: 0, off: 0, want: 0, done: 0, lap: 0, stuck: 0, seed: skill * 97 % 1, thr: 1, out: 0 });
-  P.me = entry(me, 'You', '', 0); roster.forEach(([n, p], i) => { const c = new Car((x, z, o) => T.ground(x, z, o)); c.rate = 360; P.cars.push(entry(c, n, p, i / 6)); }); P.all = [P.me, ...P.cars];
+  P.me = entry(me, 'You', '', 0); roster.forEach(([n, p], i) => { const c = new Car((x, z, o) => T.ground(x, z, o)); c.rate = 360; P.cars.push(entry(c, n, p, i / 6)); }); P.all = [P.me, ...P.cars]; P.mates = [P.me]; // mates: everyone who is playing
   P.seat = (e, c, even) => { if (e.car.c !== c) e.car.fit(c); e.even = even; }; // which car a rival drives, and what evens it up with yours: more or less engine, grip
   P.goal = () => (P.laps - 1) * L + T.s1 - T.s0;
 
@@ -45,7 +45,7 @@ export function makePack(T, me, roster = RIVALS) {
     if (Math.abs(lat) > HALF + .5) want = -lineAt; // two wheels off: ease back towards the middle
     let r = (e.prey ? 7 : busy ? 2.6 : 1.1) * dt; if (T.C.big && v > 30 && Math.abs(want) > Math.abs(e.off) - .2) { let a = 0; for (let q = 0; q < 50; q += 8) a = Math.max(a, Math.abs(T.lineK[T.ix(i + q)])); r *= clamp(1.3 - a * v * v / 6, .12, 1); } /* no swerving about in a fast bend */ e.off += clamp(want - e.off, -r, r); e.busy = busy;
     // pace: each driver's skill, a little more when behind you and a little less when well clear, so the race stays close
-    const m = P.me.prog, o = P.two ? P.two.prog : m, gap = e.prog > Math.max(m, o) ? e.prog - Math.max(m, o) : e.prog < Math.min(m, o) ? e.prog - Math.min(m, o) : 0, lv = LEVELS[P.level], band = gap > 0 ? -clamp((gap - 30) / 700, 0, SLACK[P.level]) : clamp((-gap - 30) / 700, 0, .06); let pace = lv + (e.skill - .5) * .055 + band + Math.sin(P.t * .13 + e.seed * 40) * .012; if (busy) pace *= .985; e.pace = pace;
+    const far = P.mates.map(o => o.prog), m = Math.max(...far), o = Math.min(...far), gap = e.prog > m ? e.prog - m : e.prog < o ? e.prog - o : 0, lv = LEVELS[P.level], band = gap > 0 ? -clamp((gap - 30) / 700, 0, SLACK[P.level]) : clamp((-gap - 30) / 700, 0, .06); let pace = lv + (e.skill - .5) * .055 + band + Math.sin(P.t * .13 + e.seed * 40) * .012; if (busy) pace *= .985; e.pace = pace;
     e.thr = clamp(.80 + (pace - .80) * 1.25, .72, 1); if (pace < .8) cap = Math.min(cap, 66 * (pace + .12)); return { cap, pace };
   }
   P.steer = (e, dt, pace, cap) => { const q = think(e, dt), f = follow(e.car, T, pace ?? q.pace, Math.min(cap ?? 99, q.cap), e.off); f.throttle = Math.min(f.throttle, pace ? 1 : e.thr); return f; };
@@ -53,7 +53,7 @@ export function makePack(T, me, roster = RIVALS) {
   P.step = (dt, hold) => { // the rivals. your own car is stepped by the game
     if (P.on) P.t += dt;
     for (const e of P.cars) { if (e.out) { retire(e, dt); continue; } const c = e.car; c.as.auto = c.as.abs = c.as.tc = c.as.esc = true;
-      const self = !e.human || P.human(e, dt, hold); if (e.human) { /* a second player has the wheel */ }
+      const self = !e.human || P.human(e, dt, hold); if (e.human) { /* another player has the wheel */ }
       else if (e.boom) { Object.assign(c.in, { throttle: 0, steer: 0, brake: .4, hand: 1 }); aside(e, dt, 3.8 - e.boom); }
       else if (hold) { c.in.steer = 0; c.in.brake = 1; c.in.hand = 1; c.in.throttle = hold > 1 ? .35 + .3 * Math.max(0, Math.sin(P.idle * (5 + e.seed * 3) + e.seed * 9)) : 0; }
       else { const f = P.lead ? P.steer(e, dt, ...P.lead(e, dt)) : P.steer(e, dt, undefined, e.done ? 21 : 99); if (P.t < 1.2 + e.seed * .25) f.throttle *= clamp((P.t - e.seed * .22) * 3, 0, 1); Object.assign(c.in, f, { hand: 0 }); if (c.gear < 0) c.shift(1); }

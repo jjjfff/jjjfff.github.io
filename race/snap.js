@@ -15,10 +15,10 @@ function details(g) {
   const { car, trk, cam, S, pack, race, look, lens, film, duo, sky2 } = g, me = pack.me, two = duo.live, c = two ? duo.cams[0] : cam, heli = g.sky.heli, m = g.moments, L = [];
   L.push(`route=${S.route.replace(/ /g, '+')}`, `ride=${S.car}`, `paint=${S.paint}`, `at=${n1(car.cg.s)}`, `side=${n1(car.cg.lat, 2)}`, `car=${spot(car.p)}`, `turn=${angles(new T.Quaternion(...car.q))}`, `kmh=${n1(car.vf * 3.6)}`, `gear=${car.gear}`);
   L.push(`cam=${spot(c.position.toArray())}`, `aim=${angles(c.quaternion)}`, `fov=${n1(c.fov, 2)}`, `view=${film.on ? 'film,' + film.kind : VIEWS[S.cam]}`);
-  if (two) L.push('players=2', `cam2=${spot(duo.cams[1].position.toArray())}`, `aim2=${angles(duo.cams[1].quaternion)}`, `fov2=${n1(duo.cams[1].fov, 2)}`, `halves=${duo.layout}`);
+  if (two) L.push(`players=${duo.n}`, ...duo.cams.slice(1, duo.n).flatMap((c, i) => [`cam${i + 2}=${spot(c.position.toArray())}`, `aim${i + 2}=${angles(c.quaternion)}`, `fov${i + 2}=${n1(c.fov, 2)}`]), `halves=${duo.layout}`);
   L.push(`time=${S.time}`, `weather=${g.weatherNow()}`); if (S.time === CHANGING || g.weatherNow() === CHANGING) L.push(`sky=${sky2.turn},${n1(sky2.p, 3)}`); L.push(`clock=${n1(g.now)}`);
   L.push(`state=${g.state}`, `phase=${race.phase},${n1(race.t)}`, `t=${n1(pack.t, 2)}`, `run=${n1(me.prog)}`, `laps=${pack.laps}`, `level=${S.level}`, `animals=${S.animals}`);
-  pack.cars.forEach((e, i) => { const f = Math.atan2(-e.car.m[2], -e.car.m[8]) * deg; L.push(`${e.name}=${n1(e.car.cg.s)},${n1(e.car.cg.lat)},${n1(f, 0)},${n1(e.car.vf * 3.6, 0)}${e.out ? ',out' : ''}`); }); // a second player is in the first of these
+  pack.cars.forEach((e, i) => { const f = Math.atan2(-e.car.m[2], -e.car.m[8]) * deg; L.push(`${e.name}=${n1(e.car.cg.s)},${n1(e.car.cg.lat)},${n1(f, 0)},${n1(e.car.vf * 3.6, 0)}${e.out ? ',out' : ''}`); }); // the other players are in the first of these
   if (heli.live) L.push(`heli=${heli.mode},${spot([...heli.p])}`); if (m.live || m.fw?.live?.length) L.push(`event=${m.fw ? 'fireworks' : m.mode + (m.p ? ',' + spot([...m.p]) : '')}`);
   L.push(`screen=${innerWidth}x${innerHeight}x${n1(devicePixelRatio, 2)}`, `detail=${Math.round(look.px)},${look.view},${lens.q},${look.msaa}`, `fps=${g.fps}`, `on=${device()}`);
   const made = new Date(document.lastModified); if (Date.now() - made > 6e4) L.push(`version=${made.toISOString().slice(0, 16)}`); return L;
