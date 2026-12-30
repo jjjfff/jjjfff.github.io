@@ -2,7 +2,7 @@
 // touch: the slider and pedals are on the screen. handheld: it is a phone or tablet, with no keys
 export function controls(pad, touch, two, handheld, battle) { return drive(pad, touch, two, handheld) + (battle ? ' ' + fight(pad, touch && handheld, two) : ''); }
 function fight(pad, phone, two) {
-  const all = ' A rocket flies straight ahead. A homing rocket needs a car in the crosshairs: when they turn red, fire. Walls and barriers stop both. A paint can leaves a slippery patch behind you. Drive into the side or the back of a car to bash it.', get = 'Drive over a weapon to pick it up, one at a time. ';
+  const all = ' A rocket flies straight ahead. A homing rocket needs a car in the crosshairs: when they turn red, fire. Walls and barriers stop both. A paint can leaves a slippery patch behind you. A shield keeps everything off for five seconds: put it up when you are warned of a rocket behind you. Drive into the side or the back of a car to bash it.', get = 'Drive over a weapon to pick it up, one at a time. ';
   if (pad) return `${get}Press ${pad.names.rocket} to use it.${all}`;
   if (phone) return `${get}Tap the button above Gas, or slide your thumb up to it, to use it.${all}`;
   return get + (two ? 'Player 1 uses it with F, player 2 with /.' : 'Press F to use it.') + all;

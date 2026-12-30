@@ -1,7 +1,7 @@
 // Really hard crashes: the car blows up. A rival is out of the race; a player watches it burn for a few seconds and then gets a new car back on the road. Switched off for now: with C.on false a hard hit only dents the car, for everyone and in every mode; set it to true to bring explosions back.
 import { HALF } from './track.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, rnd = (a, b) => a + Math.random() * (b - a);
-export const HARD = 28, REST = 3.8; // how hard the car must hit, straight on, in metres a second (100 km/h into a wall), and how long a player waits
+export const HARD = 28, REST = 3.3; // how hard the car must hit, straight on, in metres a second (100 km/h into a wall), and how long a player waits
 export function makeCrash({ pack, trk, fire, damage, onBoom, onBack }) {
   const C = { on: false, all: false, hard: HARD }, burns = new Map(), at = (c, x, y, z) => { const w = c.toW(x, y, z); return [c.p[0] + w[0], c.p[1] + w[1], c.p[2] + w[2]]; };
   const mine = e => C.all || e === pack.me || e.human; // in battle mode every car comes back
