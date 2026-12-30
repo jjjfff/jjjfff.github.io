@@ -50,7 +50,7 @@ const UPS = ['pointerup', 'pointercancel', 'lostpointercapture'];
   el.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; el.setPointerCapture(id); from = e.clientX; put(0); });
   el.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const d = e.clientX - from; if (Math.abs(d) > SPAN * 1.25) from += d - Math.sign(d) * SPAN * 1.25; put(clamp((e.clientX - from) / SPAN, -1, 1)); });
   for (const n of UPS) el.addEventListener(n, e => { if (e.pointerId === id) { id = null; put(0); } }); }
-{ // pedals. A thumb can slide from one to the other. In battle mode the rocket is above the gas, and a thumb on it still holds the gas down unless another is braking
+{ // pedals. A thumb can slide from one to the other. In battle mode the weapon button is above the gas, and a thumb on it still holds the gas down unless another is braking
   const feet = $('feet'), on = new Map(); let was = '';
   const place = e => { const b = $('brake').getBoundingClientRect(), g = $('gas').getBoundingClientRect(), gas = e.clientX > (b.right + g.left) / 2, over = e.clientY < g.top - 6, battle = document.body.classList.contains('battle'), k = !over ? (gas ? 'gas' : 'brake') : battle && gas ? 'rocket' : 'hand';
     if (k === 'rocket' && on.get(e.pointerId)?.[0] !== k) input.rockets = input.rockets + 1 & 15; on.set(e.pointerId, [k, clamp(.35 + (g.bottom - e.clientY) / g.height * .95, .35, 1)]); };

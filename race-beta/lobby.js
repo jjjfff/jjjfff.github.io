@@ -1,7 +1,7 @@
 // The screen where players join: a QR code for phones, a button press for controllers, and a card for each place that shows what its player is doing.
 import { readPads, presses } from './pads.js';
 const $ = i => document.getElementById(i), NAMES = { xbox: 'Bluetooth controller', play: 'PlayStation controller', switch: 'Switch controller', left: 'Left Joy-Con', right: 'Right Joy-Con' };
-const BUTTONS = [['gas', 'Gas'], ['brake', 'Brake'], ['hand', 'Handbrake'], ['reset', 'Back on road'], ['pause', 'Pause']], FIGHT = [['rocket', 'Rocket']];
+const BUTTONS = [['gas', 'Gas'], ['brake', 'Brake'], ['hand', 'Handbrake'], ['reset', 'Back on road'], ['pause', 'Pause']], FIGHT = [['rocket', 'Use weapon']];
 
 export function lobby({ party, front, battle, go, back }) {
   let on = true, fresh = false; const held = presses(); held.sync(readPads('each')); const cards = party.seats.map((s, n) => { const e = document.createElement('div'); e.className = 'seat'; e.innerHTML = `<h3>Player ${n + 1}</h3><p></p><div class="try"><div class="wheel"><i></i></div><div class="brk"><i></i></div><div class="acc"><i></i></div></div><div class="keys"></div><small></small>`; return e; });

@@ -156,7 +156,7 @@ export class Car {
     for (let k = 0; k < n; k++) { if (k % 4 === 0) for (const w of this.wh) this.query(w); this.sub(h); if (k % 5 === 0) { this.walls(); if (this.touch > 0) this.drag(h * 5); } }
     const b = this.toB(...this.v); this.vf = -b[2]; this.speed = Math.hypot(...this.v); this.beta = this.speed > 2 ? Math.atan2(b[0], Math.abs(b[2])) : 0; this.rpm = this.we * 30 / Math.PI;
   }
-  query(w) { const a = this.toW(w.x, 0, w.z); w.px = this.p[0] + a[0]; w.pz = this.p[2] + a[2]; this.groundFn(w.px - this.m[1] * .4, w.pz - this.m[7] * .4, w.g); if (ROAD.wet > .01) { w.g.mu *= w.g.type > 1 ? 1 - ROAD.wet ** 1.5 * .30 : wetGrip(this.speed); w.g.roll *= 1 + .15 * ROAD.wet; } w.gx = w.px - this.m[1] * .4; w.gz = w.pz - this.m[7] * .4; }
+  query(w) { const a = this.toW(w.x, 0, w.z); w.px = this.p[0] + a[0]; w.pz = this.p[2] + a[2]; this.groundFn(w.px - this.m[1] * .4, w.pz - this.m[7] * .4, w.g); if (this.oil < 1) w.g.mu *= this.oil; /* paint on the tyres, in battle mode */ if (ROAD.wet > .01) { w.g.mu *= w.g.type > 1 ? 1 - ROAD.wet ** 1.5 * .30 : wetGrip(this.speed); w.g.roll *= 1 + .15 * ROAD.wet; } w.gx = w.px - this.m[1] * .4; w.gz = w.pz - this.m[7] * .4; }
 
   sub(dt) {
     const c = this.c, m = this.m, v = this.v, o = this.o, F = [0, -c.mass * G, 0], M = [0, 0, 0], inp = this.in, W = this.wh;
