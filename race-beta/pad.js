@@ -2,7 +2,7 @@
 import { RTC, BEAT, LINK, QUIET, code, clamp, packInput } from './wire.js';
 import { enter } from './relay.js';
 const $ = i => document.getElementById(i), link = location.hash.slice(1).match(LINK), SPAN = 62; // px of thumb travel for full lock, as in the game
-const phone = sessionStorage.phone ||= code(12), input = { steer: 0, gas: 0, brake: 0, hand: 0, y: 0, resets: 0, uses: 0 };
+const phone = sessionStorage.phone ||= code(12), input = { steer: 0, gas: 0, brake: 0, hand: 0, resets: 0, rockets: 0 };
 let relay = null, laptop = '', pc = null, dc = null, early = [], seq = 0, sent = 0, up = false, heard = 0, stopped = false;
 const say = (big, small = '') => { $('big').textContent = big; $('small').textContent = small; };
 const direct = () => dc?.readyState === 'open' && pc.connectionState === 'connected', linked = () => direct() || laptop && up;
@@ -26,7 +26,7 @@ async function note(m) {
   if (stopped) return; if (m.full) { stopped = true; hang(); relay.close(); lost('Every place is taken', 'Close the controller on another phone, then scan again.'); }
   else if (m.laptop) { // the laptop has come or answered. A new name means that its page was loaded again
     if (!('seat' in m)) { if (m.laptop !== laptop || !direct()) hi(); return; }
-    const same = m.laptop === laptop, b = document.body; laptop = m.laptop; colour(m.colour); b.classList.add('on'); b.classList.toggle('battle', !!m.battle); aim(m.mode || ''); say('Player ' + (m.seat + 1), m.wait ? 'You are in the next race' : m.stage === 'join' ? 'Waiting for the race to start' : ''); sessionStorage.seat = m.seat; if (!same) { goes = 0; offer(); }
+    const same = m.laptop === laptop, b = document.body; laptop = m.laptop; colour(m.colour); b.classList.add('on'); b.classList.toggle('battle', !!m.battle); say('Player ' + (m.seat + 1), m.wait ? 'You are in the next race' : m.stage === 'join' ? 'Waiting for the race to start' : ''); sessionStorage.seat = m.seat; if (!same) { goes = 0; offer(); }
   } else try { if (m.answer && pc) { await pc.setRemoteDescription({ type: 'answer', sdp: m.answer }); for (const c of early) await pc.addIceCandidate(c); early = null; } else if (m.ice && pc) early ? early.push(m.ice) : await pc.addIceCandidate(m.ice); } catch (e) { console.warn('direct link', e); }
 }
 function colour(c) { if (!/^#[0-9a-f]{6}$/i.test(c)) return; const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), s = document.body.style; s.setProperty('--c', c); s.setProperty('--ink', r * .3 + g * .59 + b * .11 > 120 ? '#14171a' : '#f6f5f1'); } // the colour of your car
@@ -44,21 +44,18 @@ const send = urgent => { // urgent: something going down or up. It goes at once,
 setInterval(() => { if (performance.now() - sent > (direct() ? BEAT.direct : BEAT.relay) - 4) send(); }, 8);
 
 // ---------- the controls
-// In battle mode the button above the pedals uses the weapon you carry. While you aim, the thumb moves in every direction and the pedals become the trigger
-let aiming = false, recentre = () => { };
-function aim(mode) { const on = mode === 'aim', b = document.body; $('arm').firstChild.textContent = on ? 'Back to driving' : mode === 'gun' ? 'Use gun' : mode === 'rocket' ? 'Use rocket' : 'No weapon'; $('arm').className = 'top ' + mode; if (on === aiming) return; aiming = on; b.classList.toggle('aim', on); $('gas').lastChild.textContent = on ? 'Fire' : 'Gas'; recentre(); navigator.vibrate?.(on ? 30 : 15); }
 const UPS = ['pointerup', 'pointercancel', 'lostpointercapture'];
 { const el = $('steer'); let id = null, from = 0;
-  let fromY = 0, at = [0, 0]; const put = (x, y = 0) => { input.steer = x; input.y = y; $('thumb').style.transform = `translate(${x * SPAN}px,${aiming ? y * SPAN : 0}px)`; send(); }; recentre = () => { if (id !== null) { [from, fromY] = at; put(0); } };
-  el.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; el.setPointerCapture(id); at = [from, fromY] = [e.clientX, e.clientY]; put(0); });
-  el.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const d = e.clientX - from; if (Math.abs(d) > SPAN * 1.25) from += d - Math.sign(d) * SPAN * 1.25; const v = e.clientY - fromY; if (Math.abs(v) > SPAN * 1.25) fromY += v - Math.sign(v) * SPAN * 1.25; at = [e.clientX, e.clientY]; put(clamp((e.clientX - from) / SPAN, -1, 1), clamp((e.clientY - fromY) / SPAN, -1, 1)); });
+  const put = x => { input.steer = x; $('thumb').style.transform = `translateX(${x * SPAN}px)`; send(); };
+  el.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; el.setPointerCapture(id); from = e.clientX; put(0); });
+  el.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const d = e.clientX - from; if (Math.abs(d) > SPAN * 1.25) from += d - Math.sign(d) * SPAN * 1.25; put(clamp((e.clientX - from) / SPAN, -1, 1)); });
   for (const n of UPS) el.addEventListener(n, e => { if (e.pointerId === id) { id = null; put(0); } }); }
-{ // pedals. A thumb can slide from one to the other. In battle mode the weapon button is above them, and a thumb on it still holds the gas down unless another is braking
+{ // pedals. A thumb can slide from one to the other. In battle mode the rocket is above the gas, and a thumb on it still holds the gas down unless another is braking
   const feet = $('feet'), on = new Map(); let was = '';
-  const place = e => { const b = $('brake').getBoundingClientRect(), g = $('gas').getBoundingClientRect(), gas = aiming || e.clientX > (b.right + g.left) / 2, over = e.clientY < g.top - 6, battle = document.body.classList.contains('battle'), k = !over ? (gas ? 'gas' : 'brake') : !battle ? 'hand' : 'arm';
-    if (k === 'arm' && on.get(e.pointerId)?.[0] !== k) input.uses = input.uses + 1 & 15; on.set(e.pointerId, [k, clamp(.35 + (g.bottom - e.clientY) / g.height * .95, .35, 1)]); };
-  const set = () => { const L = [...on.values()], most = k => Math.max(0, ...L.filter(q => q[0] === k).map(q => q[1])), has = k => L.some(q => q[0] === k); input.brake = most('brake'); input.gas = Math.max(most('gas'), !input.brake && !aiming && has('arm') ? 1 : 0); input.hand = has('hand') ? 1 : 0;
-    for (const k of ['gas', 'brake']) $(k).firstChild.style.height = input[k] * 100 + '%'; for (const k of ['hand', 'arm']) $(k).classList.toggle('down', has(k)); const now = L.map(q => q[0]).join(); send(now !== was); was = now; };
+  const place = e => { const b = $('brake').getBoundingClientRect(), g = $('gas').getBoundingClientRect(), gas = e.clientX > (b.right + g.left) / 2, over = e.clientY < g.top - 6, battle = document.body.classList.contains('battle'), k = !over ? (gas ? 'gas' : 'brake') : battle && gas ? 'rocket' : 'hand';
+    if (k === 'rocket' && on.get(e.pointerId)?.[0] !== k) input.rockets = input.rockets + 1 & 15; on.set(e.pointerId, [k, clamp(.35 + (g.bottom - e.clientY) / g.height * .95, .35, 1)]); };
+  const set = () => { const L = [...on.values()], most = k => Math.max(0, ...L.filter(q => q[0] === k).map(q => q[1])), has = k => L.some(q => q[0] === k); input.brake = most('brake'); input.gas = Math.max(most('gas'), !input.brake && has('rocket') ? 1 : 0); input.hand = has('hand') ? 1 : 0;
+    for (const k of ['gas', 'brake']) $(k).firstChild.style.height = input[k] * 100 + '%'; for (const k of ['hand', 'rocket']) $(k).classList.toggle('down', has(k)); const now = L.map(q => q[0]).join(); send(now !== was); was = now; };
   feet.addEventListener('pointerdown', e => { feet.setPointerCapture(e.pointerId); place(e); set(); }); feet.addEventListener('pointermove', e => { if (on.has(e.pointerId)) { place(e); set(); } });
   for (const n of UPS) feet.addEventListener(n, e => { if (on.delete(e.pointerId)) set(); }); }
 $('reset').addEventListener('pointerdown', () => { input.resets = input.resets + 1 & 15; send(true); });

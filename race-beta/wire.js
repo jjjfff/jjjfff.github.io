@@ -10,9 +10,9 @@ export const code = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b
 export const LINK = /^([0-3])([a-z0-9]{16})$/, QUIET = 3000; // QUIET: ms without a word on the relay before the other end counts as gone
 export const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
-// INPUT: kind, sequence number (2 bytes), steering, gas, brake, buttons held (1 handbrake), how many times each of two buttons has been pressed (reset, weapon: 4 bits each), and the thumb up or down.
+// INPUT: kind, sequence number (2 bytes), steering, gas, brake, buttons held (1 handbrake), and how many times each of two buttons has been pressed (reset, rocket: 4 bits each).
 // Each message holds the whole state, so a lost one does no harm: a press that was missed still shows in the next count
-export const packInput = (seq, i) => new Uint8Array([INPUT, seq & 255, seq >> 8 & 255, Math.round(i.steer * 127) + 128, Math.round(i.gas * 255), Math.round(i.brake * 255), i.hand ? 1 : 0, i.resets & 15 | (i.uses & 15) << 4, Math.round(i.y * 127) + 128]);
-export const readInput = b => ({ seq: b[1] | b[2] << 8, steer: clamp((b[3] - 128) / 127, -1, 1), gas: b[4] / 255, brake: b[5] / 255, hand: b[6] & 1, resets: b[7] & 15, uses: b[7] >> 4, y: clamp(((b[8] ?? 128) - 128) / 127, -1, 1) });
+export const packInput = (seq, i) => new Uint8Array([INPUT, seq & 255, seq >> 8 & 255, Math.round(i.steer * 127) + 128, Math.round(i.gas * 255), Math.round(i.brake * 255), i.hand ? 1 : 0, i.resets & 15 | (i.rockets & 15) << 4]);
+export const readInput = b => ({ seq: b[1] | b[2] << 8, steer: clamp((b[3] - 128) / 127, -1, 1), gas: b[4] / 255, brake: b[5] / 255, hand: b[6] & 1, resets: b[7] & 15, rockets: b[7] >> 4 });
 // sequence numbers wrap round at 65536
 export const newer = (a, b) => (a - b & 65535) < 32768 && a !== b;

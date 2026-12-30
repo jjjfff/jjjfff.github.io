@@ -15,9 +15,8 @@ export const kindOf = g => { const id = g.id; if (/L\+R/.test(id)) return 'switc
 const paired = g => /L\+R/.test(g.id) && g.buttons.length > 20; // two Joy-Cons that the browser has joined into one controller
 function view(g, kind, half) {
   const H = half && HALF[half], at = i => { const j = H ? H.b[i] : i; return j === undefined ? NONE : g.buttons[j] || NONE; }, a = g.axes, side = kind === 'left' || kind === 'right', map = side ? SIDE : kind === 'switch' ? { ...FULL, ok: [1], back: [0] } : FULL;
-  const pad = { key: g.index + (half || ''), pair: !half && paired(g), whole: half ? g.index + '' : '', kind, side, names: NAMES[kind], x: dead(H ? H.x(a) : a[0] || 0), y: dead(H ? H.y(a) : a[1] || 0), ax: 0, ay: 0, v: {}, dir: { left: 0, right: 0, up: 0, down: 0 } };
+  const pad = { key: g.index + (half || ''), pair: !half && paired(g), whole: half ? g.index + '' : '', kind, side, names: NAMES[kind], x: dead(H ? H.x(a) : a[0] || 0), y: dead(H ? H.y(a) : a[1] || 0), v: {}, dir: { left: 0, right: 0, up: 0, down: 0 } };
   for (const k in map) pad.v[k] = Math.max(...map[k].map(i => at(i).value || (at(i).pressed ? 1 : 0)));
-  { const rx = side ? 0 : dead(a[2] || 0), ry = side ? 0 : dead(a[3] || 0), r = Math.hypot(rx, ry) > Math.hypot(pad.x, pad.y); pad.ax = r ? rx : pad.x; pad.ay = r ? ry : pad.y; } // aiming: either stick will do
   const d = side ? [0, 0, 0, 0] : [12, 13, 14, 15].map(i => at(i).pressed), x = H ? pad.x : Math.abs(a[2] || 0) > Math.abs(pad.x) && !side ? a[2] : pad.x, y = H ? pad.y : Math.abs(a[3] || 0) > Math.abs(pad.y) && !side ? a[3] : pad.y, tilt = Math.max(Math.abs(x), Math.abs(y)) > .55; if (tilt) { if (Math.abs(x) > Math.abs(y)) pad.dir[x < 0 ? 'left' : 'right'] = 1; else pad.dir[y < 0 ? 'up' : 'down'] = 1; }
   if (d[0]) pad.dir.up = 1; if (d[1]) pad.dir.down = 1; if (d[2]) pad.dir.left = 1; if (d[3]) pad.dir.right = 1;
   pad.used = pad.dir.left || pad.dir.right || pad.dir.up || pad.dir.down || Object.values(pad.v).some(v => v > .3); return pad;

@@ -2,10 +2,10 @@
 // touch: the slider and pedals are on the screen. handheld: it is a phone or tablet, with no keys
 export function controls(pad, touch, two, handheld, battle) { return drive(pad, touch, two, handheld) + (battle ? ' ' + fight(pad, touch && handheld, two) : ''); }
 function fight(pad, phone, two) {
-  const all = 'Drive over a gun or a rocket to pick it up; you can carry one at a time. Drive into the side or the back of a car to bash it.', aim = 'The car then drives itself while you aim';
-  if (pad) return `Press ${pad.names.gun} to use your weapon. ${aim} with the stick: pull it back to aim behind you. ${pad.names.gas} fires, and ${pad.names.gun} again gives you back the wheel. ${all}`;
-  if (phone) return `Tap the weapon button above Gas to use it. ${aim} with your left thumb: pull down to aim behind you. Press Fire to shoot, and Drive to take the wheel again. ${all}`;
-  return (two ? `Player 1: F to use your weapon, A and D to aim, S to aim behind you, Space to fire. Player 2: / to use it, arrows to aim, right Shift to fire. The car drives itself while you aim, and the same key gives you back the wheel. ` : `Press F or J to use your weapon. ${aim} with the left and right keys, and down to aim behind you. Space fires, and F again gives you back the wheel. `) + all;
+  const all = ' It finds its own way to the closest car in front, or behind you if you lead, but some miss. Drive into the side or the back of a car to bash it.', get = 'Drive over a rocket to pick it up, one at a time. ';
+  if (pad) return `${get}Press ${pad.names.rocket} to fire it.${all}`;
+  if (phone) return `${get}Tap Rocket, or slide your thumb up from Gas, to fire it.${all}`;
+  return get + (two ? 'Player 1 fires it with F, player 2 with /.' : 'Press F to fire it.') + all;
 }
 function drive(pad, touch, two, handheld) {
   if (pad) { const n = pad.names; return `${pad.side ? 'Hold the Joy-Con sideways. ' : ''}Steer with the stick. ${n.gas} is gas and ${n.brake} is brake; hold the brake when stopped to reverse. ${n.hand} is the handbrake, ${n.dn} and ${n.up} shift down and up, ${n.cam === 'the stick' ? 'pressing the stick changes the camera' : n.cam + ' changes the camera'}, ${n.reset} puts you back on the road and ${n.pause} pauses.${pad.kind === 'switch' ? ' For two players with one pair of Joy-Cons, choose Two players and hold one each, sideways.' : ''} If there is no sound, click or press a key once.`; }
