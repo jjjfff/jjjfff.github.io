@@ -38,7 +38,7 @@ export function makeDuo({ crash, pack, trk, race, S, thumbs, tint, fmt, nth, res
   for (const c of pack.cars) c.name0 = c.name;
   D.grid = () => { for (const p of P) { p.snap = true; p.laps = []; p.lap0 = 0; p.lapN = 0; p.over = false; p.pos = 0; p.msgT = 0; p.msg.classList.remove('on'); } for (const p of P.slice(1)) { Object.assign(p, { self: true, idle: 0, take: 0, rev: 0 }); Object.assign(p.i, { x: 0, gas: 0, brake: 0, hand: 0 }); } };
   D.say = (n, t, d = 2) => { const p = P[n]; p.msg.textContent = t; p.msg.classList.add('on'); p.msgT = d; };
-  D.rescue = n => { if (!n) return rescue1(); const e = D.of(n); if (e.boom) { if (e.boom < 3) crash().back(e); return; } if (e.done || race.phase !== 'go') return; pack.put(e, e.car.cg.i, clamp(e.car.cg.lat, -2, 2), 6); P[n].snap = true; };
+  D.rescue = n => { if (!n) return rescue1(); const e = D.of(n); if (e.boom) { if (e.boom < 3) crash().back(e); return; } if (e.done || race.phase !== 'go') return; pack.back(e); P[n].snap = true; };
   D.key = k => { if (k === 'KeyF' || k === 'KeyG') P[0].i.rocketT = 1; if (D.party) return; const e = D.of(1); if (k === 'Slash' || k === 'Numpad0' || k === 'Quote' || k === 'Backslash' || k === 'NumpadDecimal') P[1].i.rocketT = 1; if (k === 'Enter' || k === 'Backspace') D.rescue(1); if (k === 'Period') e.car.shift(1); if (k === 'Comma') e.car.shift(-1); };
   D.held = (K, n, k) => !D.party && !!KEYS[n]?.[k].some(c => K[c]);
   D.clear = () => { for (const p of P.slice(1)) { p.t.ped.clear(); p.t.steer = null; p.i.sx = p.i.gasT = p.i.brakeT = p.i.rocketT = 0; } };
