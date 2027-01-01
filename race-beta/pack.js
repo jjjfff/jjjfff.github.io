@@ -24,7 +24,7 @@ export function makePack(T, me, roster = RIVALS) {
     order.forEach((e, k) => { const [i, lat] = slot(k); put(e, i, lat, 0); e.prog = T.wrap(e.s - T.s0); e.done = 0; e.lap = 0; e.off = e.want = lat - T.line[i]; e.stuck = 0; }); if (P.lead) { const e = P.cars[0], i = T.ix(Math.round((T.s0 + 14) / T.ds)); put(e, i, 0, 0); e.prog = T.wrap(e.s - T.s0); e.off = e.want = -T.line[i]; } /* Santa has a head start */ rank();
   };
   function put(e, i, lat, v) { e.car.place(T.at(i, lat), Math.atan2(-T.TX[i], -T.TZ[i]), i); T.ground(e.car.p[0], e.car.p[2], e.car.cg); e.s = e.car.cg.s; if (v) { const c = e.car, m = c.m; c.v = [-m[2] * v, -m[5] * v, -m[8] * v]; for (const w of c.wh) w.w = v / w.R; } }
-  P.put = put;
+  P.put = put; P.roll = v => { for (const e of P.all) put(e, e.car.cg.i, e.car.cg.lat, v); }; // everyone already moving, for a race without start lights
   const rank = () => { P.order = [...P.all].sort((a, b) => !!a.out - !!b.out || (a.done || 1e9) - (b.done || 1e9) || b.prog - a.prog); P.order.forEach((e, i) => { e.pos = i + 1; }); };
 
   // what one driver decides: hold the line, pull out to pass, leave room alongside, or sit behind and wait
