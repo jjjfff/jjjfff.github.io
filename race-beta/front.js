@@ -65,5 +65,5 @@ $('f-title').onclick = e => { if (front.at === 'play' && (e.target.id === 'tPlay
 $('fGo').onclick = () => { if (front.onCourse) { front.onCourse(front.route); return; } garage(); };
 $('fBack').onclick = () => { if (front.onCourse) front.done(); else show('title'); };
 $('fRace').onclick = () => front.onRace(); $('fWatch').onclick = () => front.onWatch(); $('fTwo').onclick = () => front.onTwo(); $('fParty').onclick = () => front.onParty(); $('fChange').onclick = () => front.onMap(); $('fSet').onclick = () => { $('settings').hidden = false; }; $('fFull').onclick = () => $('full').click(); if (!document.fullscreenEnabled) $('fFull').hidden = true;
-addEventListener('error', e => { if (e.target?.src?.endsWith('main.js')) front.fail(); }, true);
+addEventListener('error', e => { if (/main\.js(\?|$)/.test(e.target?.src)) front.fail(); }, true);
 paint(front.paint); ride(front.car, true); if (next) garage(); else { mode('battle'); show('title'); picked(front.route); }
