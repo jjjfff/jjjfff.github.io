@@ -66,4 +66,5 @@ $('fGo').onclick = () => { if (front.onCourse) { front.onCourse(front.route); re
 $('fBack').onclick = () => { if (front.onCourse) front.done(); else show('title'); };
 $('fRace').onclick = () => front.onRace(); $('fWatch').onclick = () => front.onWatch(); $('fTwo').onclick = () => front.onTwo(); $('fParty').onclick = () => front.onParty(); $('fChange').onclick = () => front.onMap(); $('fSet').onclick = () => { $('settings').hidden = false; }; $('fFull').onclick = () => $('full').click(); if (!document.fullscreenEnabled) $('fFull').hidden = true;
 addEventListener('error', e => { if (/main\.js(\?|$)/.test(e.target?.src)) front.fail(); }, true);
+for (const f of [(front.car === 'Sport' ? 'car' : front.car.toLowerCase()) + '.bin', ...(store.get('set', {}).animals === 'Off' ? [] : ['wildlife.bin'])]) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: f })); // your car and the animals, ahead of the code that uses them
 paint(front.paint); ride(front.car, true); if (next) garage(); else { mode('battle'); show('title'); picked(front.route); }

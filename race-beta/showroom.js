@@ -3,7 +3,7 @@ import * as T from 'three';
 import { PAINTS } from './front.js';
 const lerp = (a, b, t) => a + (b - a) * t, ease = t => 1 - (1 - t) ** 3;
 export function makeShowroom(canvas, touch) {
-  const R = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+  const R = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); R.debug.checkShaderErrors = location.hostname === 'localhost'; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(27, 1, .2, 60), rig = new T.Group(), slide = new T.Group(); scene.add(slide); slide.add(rig);
   { // what the paint reflects: a low evening sun, a pale band of sky over the hills, dark road below, and two long lights to draw out the shape
     const env = new T.Scene(); env.add(new T.Mesh(new T.SphereGeometry(20, 32, 24), new T.ShaderMaterial({ side: T.BackSide, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){vec3 q=normalize(d);float s=max(dot(q,normalize(vec3(-.75,.16,.45))),0.);vec3 c=mix(vec3(1.25,.80,.46),vec3(.20,.30,.52),smoothstep(.0,.5,q.y));c+=vec3(1.,.62,.28)*(pow(s,6.)*1.2+pow(s,90.)*16.);if(q.y<0.)c=mix(vec3(.16,.12,.10),vec3(.035,.035,.04),smoothstep(0.,-.25,q.y));gl_FragColor=vec4(c,1.);}' })));
