@@ -1,5 +1,6 @@
 // Two to four players on one screen: the controls of everyone but the first, a camera for each, and a small display in each part.
 // When phones and controllers have joined at the start there can be one to four, see party.js. Player 1 drives pack.me, the others the first of the rivals' cars.
+import { makeGlide } from './glide.js';
 import * as T from 'three';
 import { steerFor } from './driver.js';
 import { HALF } from './track.js';
@@ -67,7 +68,7 @@ export function makeDuo({ crash, pack, trk, race, S, thumbs, tint, fmt, nth, res
       if (e.pos !== p.pos) { if (p.pos && race.t > 4 && race.t - (p.posT || 0) > 2 && p.msgT <= 0) { p.posT = race.t; D.say(p.n, nth(e.pos), 1.2); } p.pos = e.pos; } } return playing().every(p => p.over); };
 
   // ---------- cameras
-  D.start = cam => { D.live = true; for (const p of P) p.glide = { t: 1.7, p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov }; el.hidden = false; document.body.classList.add('duo'); D.size(); };
+  D.start = (cam, v) => { D.live = true; for (const p of P) { const c = D.of(p.n)?.car; p.glide = c && Math.hypot(cam.position.x - c.p[0], cam.position.z - c.p[2]) < 90 ? makeGlide(cam, v, (x, z) => { const g = trk.ground(x, z, p.cs.g2 ||= { i: c.cg.i }); return g.h + .6; }) : null; } el.hidden = false; document.body.classList.add('duo'); D.size(); };
   D.stop = () => { if (!D.live && el.hidden) return; D.live = false; el.hidden = true; document.body.classList.remove('duo', 'duoside', 'quad'); };
   const coarse = matchMedia('(pointer:coarse)').matches;
   D.size = () => { const w = innerWidth, h = innerHeight, tall = h > w; D.layout = D.n > 2 ? 'four' : D.n < 2 ? 'solo' : coarse && !D.party ? (tall ? 'face' : 'side') : tall || S.split === 'Top and bottom' ? 'stack' : 'side'; el.className = D.layout + (D.party ? ' phones' : ''); document.body.classList.toggle('duoside', D.layout === 'side' || D.layout === 'solo');
@@ -80,7 +81,7 @@ export function makeDuo({ crash, pack, trk, race, S, thumbs, tint, fmt, nth, res
     const acc = snap ? 0 : clamp(-c.acc[2] * .055, -.55, .5); cs.d += (acc - cs.d) * (1 - Math.exp(-dt * 4)); const r = (low ? 4.4 : 5.5) + tall * .9 + (c.c.room || 0) + cs.d + sp * .008, yaw = cs.yaw + (back ? Math.PI : 0), up = (low ? .82 : 1.55) + tall * .3 + c.c.eye[low ? 1 : 0], x = c.p[0] - Math.sin(yaw) * r, z = c.p[2] - Math.cos(yaw) * r; if (snap) cs.g.i = c.cg.i; const g = trk.ground(x, z, cs.g), base = Math.max(c.p[1] - .47 + up, g.h + .45); cs.y += snap ? base - cs.y : (base - cs.y) * (1 - Math.exp(-dt * 10));
     cam.position.set(x, cs.y, z); if (sp > 25) { const k = (sp - 25) * .00022; cam.position.x += Math.sin(t * 47 + n) * k; cam.position.y += Math.sin(t * 61 + n) * k; } const hit = Math.max(c.hit, c.knock || 0); p.shake = Math.min(1.8, (p.shake || 0) * Math.exp(-dt * 5) + (hit > .8 && dt ? hit * .15 : 0)); if (p.shake > .01) { cam.position.y += Math.sin(t * 80) * p.shake * .07; cam.position.x += Math.sin(t * 93) * p.shake * .07; }
     const la = lerp(9, 6.5, tall); cam.up.set(0, 1, 0); cam.lookAt(c.p[0] + Math.sin(yaw) * la, c.p[1] + (low ? .48 : .55) + c.c.eye[2] - tall * .75 + fw.y * la * .75, c.p[2] + Math.cos(yaw) * la); let fov = lerp(lerp(50, 60, tall), lerp(66, 74, tall), clamp(sp / 75, 0, 1)); if (asp > 2.2) fov *= .8; p.snap = false;
-    const G = p.glide; if (G) { G.t -= dt; if (G.t <= 0) p.glide = null; else { const k = clamp(G.t / 1.7, 0, 1), w = k * k * (3 - 2 * k); cam.position.lerp(G.p, w); cam.quaternion.slerp(G.q, w); fov = lerp(fov, G.f, w); } } if (Math.abs(cam.fov - fov) > .02) { cam.fov = fov; } cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return cam; };
+    const G = p.glide; if (G) { const was = cam.fov; cam.fov = fov; if (!G.step(cam, c, dt)) p.glide = null; fov = cam.fov; cam.fov = was; } if (Math.abs(cam.fov - fov) > .02) { cam.fov = fov; } cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return cam; };
 
   // ---------- each player's display
   D.hud = dt => { const O = pack.order; for (const p of playing()) { const e = D.of(p.n), o = D.n === 2 ? D.of(1 - p.n) : O[e.pos === 1 ? 1 : e.pos - 2], c = e.car, g = p.g; if (p.msgT > 0 && (p.msgT -= dt) <= 0) p.msg.classList.remove('on'); const lead = (e.prog - o.prog) / Math.max(8, (e.prog > o.prog ? o : e).car.speed), gap = race.phase !== 'go' || e.done || o.done || o.out || Math.abs(e.prog - o.prog) < 3 ? '' : Math.abs(lead).toFixed(1) + (lead > 0 ? ' s ahead of ' : ' s behind ') + o.name, W = p.who.children, k = [e.pos, p.n, gap, tint(e), pack.laps, p.over].join();
