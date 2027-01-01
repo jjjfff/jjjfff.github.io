@@ -5,6 +5,7 @@ import { HALF } from './track.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const LEVELS = { Club: .90, Pro: .985, Elite: 1.03 }, SLACK = { Club: .05, Pro: .02, Elite: 0 }; // pace, and how far a leader will ease off to keep you in the race
 const TUNE = { Elite: [1.14, 1.06] }; // the quickest rivals also have a little more engine and grip than you. Your own car is never changed.
+export const CHASERS = [['the rally car', 'Chalk'], ['the black car', 'Black']]; // who comes after you in mission 1, see mission.js
 export const RIVALS = [['Wren', 'Red'], ['Idris', 'Yellow'], ['Maeve', 'Blue'], ['Tomas', 'Green'], ['Priya', 'Orange'], ['Callum', 'White'], ['Noor', 'Violet']];
 // The cars are far from equal, so a rival in another kind of car is evened up with yours: [engine, grip] by your car, then by theirs. A third number is the grip its driver counts on in a bend, where that is less, because the SUV is tall and goes up on two wheels. Yours is never changed.
 export const EVEN = { Sport: { Sport: null, Merlin: [1.6, 1.18], Tor: [3.1, 1.10, 1.01], Crag: [3.3, 1.14, 1.01] }, Merlin: { Sport: [.54, .94], Merlin: null, Tor: [1.75, 1.08, 1.02], Crag: [1.7, 1.08, .98] }, Tor: { Sport: [.37, .86], Merlin: [.66, .93], Tor: null, Crag: [1.0, 1.02, .97] }, Crag: { Sport: [.36, .85], Merlin: [.62, .91], Tor: [.88, .94], Crag: null } };
@@ -49,8 +50,9 @@ export function makePack(T, me, roster = RIVALS) {
     if (e.dodge && !fire) { const ol = e.dodge.lat, t = ol > 0 ? ol - 3.1 : ol + 3.1; if (Math.abs(lineAt + want - ol) < 3) { want = clamp(t, -EDGE, EDGE) - lineAt; busy = true; } } // battle mode: steer round paint on the road
     if (e.fetch && !e.dodge && !fire) { want = clamp(e.fetch.lat, -EDGE, EDGE) - lineAt; busy = true; } // battle mode: hurt, so it drives over the health
     if (e.prey) { want = clamp(e.prey.car.cg.lat, -EDGE, EDGE) - lineAt; busy = true; } // battle mode: swerve into the car alongside
+    if (e.pass) { const o = e.pass.car, ol = o.cg.lat, g = T.wrap(e.pass.s - e.s), to = e.side && Math.abs(ol) < 1 ? e.side : ol > 0 ? -1 : 1; e.side = to; want = to * EDGE - lineAt; busy = true; cap = g > 0 && g < 9 && Math.abs(ol - lat) < 1.9 ? Math.max(8, o.speed + (g - 5.5) * 2) : 99; } // mission 1: get past, on whichever side there is more room
     if (Math.abs(lat) > HALF + .5) want = -lineAt; // two wheels off: ease back towards the middle
-    let r = (e.prey ? 7 : busy ? 2.6 : 1.1) * dt; if (T.C.big && v > 30 && Math.abs(want) > Math.abs(e.off) - .2) { let a = 0; for (let q = 0; q < 50; q += 8) a = Math.max(a, Math.abs(T.lineK[T.ix(i + q)])); r *= clamp(1.3 - a * v * v / 6, .12, 1); } /* no swerving about in a fast bend */ e.off += clamp(want - e.off, -r, r); e.busy = busy;
+    let r = (e.prey || e.pass ? 7 : busy ? 2.6 : 1.1) * dt; if (T.C.big && v > 30 && Math.abs(want) > Math.abs(e.off) - .2) { let a = 0; for (let q = 0; q < 50; q += 8) a = Math.max(a, Math.abs(T.lineK[T.ix(i + q)])); r *= clamp(1.3 - a * v * v / 6, .12, 1); } /* no swerving about in a fast bend */ e.off += clamp(want - e.off, -r, r); e.busy = busy;
     // pace: each driver's skill, a little more when behind you and a little less when well clear, so the race stays close
     const far = P.mates.map(o => o.prog), m = Math.max(...far), o = Math.min(...far), gap = e.prog > m ? e.prog - m : e.prog < o ? e.prog - o : 0, lv = LEVELS[P.level], band = gap > 0 ? -clamp((gap - 30) / 700, 0, SLACK[P.level]) : clamp((-gap - 30) / 700, 0, .06); let pace = lv + (e.skill - .5) * .055 + band + Math.sin(P.t * .13 + e.seed * 40) * .012; if (busy) pace *= .985; e.pace = pace;
     e.thr = clamp(.80 + (pace - .80) * 1.25, .72, 1); if (pace < .8) cap = Math.min(cap, 66 * (pace + .12)); return { cap, pace };
@@ -63,7 +65,7 @@ export function makePack(T, me, roster = RIVALS) {
       const self = !e.human || P.human(e, dt, hold); if (e.human) { /* another player has the wheel */ }
       else if (e.boom) { Object.assign(c.in, { throttle: 0, steer: 0, brake: .4, hand: 1 }); aside(e, dt, 3.8 - e.boom); }
       else if (hold) { c.in.steer = 0; c.in.brake = 1; c.in.hand = 1; c.in.throttle = hold > 1 ? .35 + .3 * Math.max(0, Math.sin(P.idle * (5 + e.seed * 3) + e.seed * 9)) : 0; }
-      else { const f = P.lead ? P.steer(e, dt, ...P.lead(e, dt)) : P.steer(e, dt, undefined, e.done ? 21 : 99); if (P.t < 1.2 + e.seed * .25) f.throttle *= clamp((P.t - e.seed * .22) * 3, 0, 1); Object.assign(c.in, f, { hand: 0 }); if (c.gear < 0) c.shift(1); }
+      else { const f = P.lead || P.chase ? P.steer(e, dt, ...(P.lead || P.chase)(e, dt)) : P.steer(e, dt, undefined, e.done ? 21 : 99); if (P.t < 1.2 + e.seed * .25) f.throttle *= clamp((P.t - e.seed * .22) * 3, 0, 1); Object.assign(c.in, f, { hand: 0 }); if (c.gear < 0) c.shift(1); }
       c.step(dt); T.ground(c.p[0], c.p[2], c.cg);
       if (!hold && !e.boom && !(T.open && e.done)) { const bad = self && c.speed < 2.2 || c.m[4] < .3 || self && Math.abs(c.cg.lat) > HALF + 5 || !isFinite(c.p[0]); e.stuck = bad ? e.stuck + dt : Math.max(0, e.stuck - dt * 2); if (e.stuck > (c.m[4] < .3 ? 1.6 : 3) && clearAt(e)) { const i = T.ix((c.cg.i | 0) + 2); put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; } else if (e.stuck > 8) for (let q = 6; q < 40; q += 3) { const i = T.ix((c.cg.i | 0) + q); if (P.all.some(o => o !== e && o.out !== 3 && Math.abs(T.wrap(o.s - i * T.ds)) < 9)) continue; put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; break; } } }
     P.idle = (P.idle || 0) + dt; P.touch(); track(dt); rank();
