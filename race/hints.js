@@ -2,10 +2,10 @@
 // touch: the slider and pedals are on the screen. handheld: it is a phone or tablet, with no keys
 export function controls(pad, touch, two, handheld, battle) { return drive(pad, touch, two, handheld) + (battle ? ' ' + fight(pad, touch && handheld, two) : ''); }
 function fight(pad, phone, two) {
-  const all = 'Everything fires straight ahead. Drive into the side or the back of a car to bash it.';
-  if (pad) return `Hold ${pad.names.gun} for the gun and press ${pad.names.rocket} for a rocket. ${all}`;
-  if (phone) return `Slide your thumb up from Gas to Gun to shoot without lifting off, or to Rocket to fire one. ${all}`;
-  return (two ? 'Player 1: hold F for the gun, G for a rocket. Player 2: hold / for the gun, the key left of Enter for a rocket. ' : 'Hold F or J for the gun, G or K for a rocket. ') + all;
+  const all = ' A rocket flies straight ahead. So does a homing rocket, unless the crosshairs are red: then it chases the car in them. Walls and barriers stop both. Lightning strikes the car in red crosshairs, or a random place without one, and only a shield keeps it off. An Apache comes for the car in red crosshairs, or the next one up the road: it appears in front of that car, swoops in and strafes it. Swerve, and it hits you less. A gun fires one long burst straight ahead. When you lead, your weapon points backwards, and the crosshairs are in the rear view at the top of the screen. A paint can leaves a slippery patch behind you. A shield keeps everything off for five seconds: put it up when you are warned of a rocket behind you. White boxes with a green cross give you health. Drive into the side or the back of a car to bash it.', get = 'Drive over a weapon to pick it up, one at a time. ';
+  if (pad) return `${get}Press ${pad.names.rocket} to use it.${all}`;
+  if (phone) return `${get}Tap the button above Gas, or slide your thumb up to it, to use it.${all}`;
+  return get + (two ? 'Player 1 uses it with F, player 2 with /.' : 'Press F to use it.') + all;
 }
 function drive(pad, touch, two, handheld) {
   if (pad) { const n = pad.names; return `${pad.side ? 'Hold the Joy-Con sideways. ' : ''}Steer with the stick. ${n.gas} is gas and ${n.brake} is brake; hold the brake when stopped to reverse. ${n.hand} is the handbrake, ${n.dn} and ${n.up} shift down and up, ${n.cam === 'the stick' ? 'pressing the stick changes the camera' : n.cam + ' changes the camera'}, ${n.reset} puts you back on the road and ${n.pause} pauses.${pad.kind === 'switch' ? ' For two players with one pair of Joy-Cons, choose Two players and hold one each, sideways.' : ''} If there is no sound, click or press a key once.`; }

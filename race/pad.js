@@ -2,7 +2,7 @@
 import { RTC, BEAT, LINK, QUIET, code, clamp, packInput } from './wire.js';
 import { enter } from './relay.js';
 const $ = i => document.getElementById(i), link = location.hash.slice(1).match(LINK), SPAN = 62; // px of thumb travel for full lock, as in the game
-const phone = sessionStorage.phone ||= code(12), input = { steer: 0, gas: 0, brake: 0, hand: 0, gun: 0, resets: 0, rockets: 0 };
+const phone = sessionStorage.phone ||= code(12), input = { steer: 0, gas: 0, brake: 0, hand: 0, resets: 0, rockets: 0 };
 let relay = null, laptop = '', pc = null, dc = null, early = [], seq = 0, sent = 0, up = false, heard = 0, stopped = false;
 const say = (big, small = '') => { $('big').textContent = big; $('small').textContent = small; };
 const direct = () => dc?.readyState === 'open' && pc.connectionState === 'connected', linked = () => direct() || laptop && up;
@@ -50,12 +50,12 @@ const UPS = ['pointerup', 'pointercancel', 'lostpointercapture'];
   el.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; el.setPointerCapture(id); from = e.clientX; put(0); });
   el.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const d = e.clientX - from; if (Math.abs(d) > SPAN * 1.25) from += d - Math.sign(d) * SPAN * 1.25; put(clamp((e.clientX - from) / SPAN, -1, 1)); });
   for (const n of UPS) el.addEventListener(n, e => { if (e.pointerId === id) { id = null; put(0); } }); }
-{ // pedals. A thumb can slide from one to the other. In battle mode the gun is above the gas and the rockets above the brake, and a thumb on either still holds the gas down unless another is braking
+{ // pedals. A thumb can slide from one to the other. In battle mode the weapon button is above the gas, and a thumb on it still holds the gas down unless another is braking
   const feet = $('feet'), on = new Map(); let was = '';
-  const place = e => { const b = $('brake').getBoundingClientRect(), g = $('gas').getBoundingClientRect(), gas = e.clientX > (b.right + g.left) / 2, over = e.clientY < g.top - 6, battle = document.body.classList.contains('battle'), k = !over ? (gas ? 'gas' : 'brake') : !battle ? 'hand' : gas ? 'gun' : 'rocket';
+  const place = e => { const b = $('brake').getBoundingClientRect(), g = $('gas').getBoundingClientRect(), gas = e.clientX > (b.right + g.left) / 2, over = e.clientY < g.top - 6, battle = document.body.classList.contains('battle'), k = !over ? (gas ? 'gas' : 'brake') : battle && gas ? 'rocket' : 'hand';
     if (k === 'rocket' && on.get(e.pointerId)?.[0] !== k) input.rockets = input.rockets + 1 & 15; on.set(e.pointerId, [k, clamp(.35 + (g.bottom - e.clientY) / g.height * .95, .35, 1)]); };
-  const set = () => { const L = [...on.values()], most = k => Math.max(0, ...L.filter(q => q[0] === k).map(q => q[1])), has = k => L.some(q => q[0] === k); input.brake = most('brake'); input.gas = Math.max(most('gas'), !input.brake && (has('gun') || has('rocket')) ? 1 : 0); input.hand = has('hand') ? 1 : 0; input.gun = has('gun') ? 1 : 0;
-    for (const k of ['gas', 'brake']) $(k).firstChild.style.height = input[k] * 100 + '%'; for (const k of ['hand', 'gun', 'rocket']) $(k).classList.toggle('down', has(k)); const now = L.map(q => q[0]).join(); send(now !== was); was = now; };
+  const set = () => { const L = [...on.values()], most = k => Math.max(0, ...L.filter(q => q[0] === k).map(q => q[1])), has = k => L.some(q => q[0] === k); input.brake = most('brake'); input.gas = Math.max(most('gas'), !input.brake && has('rocket') ? 1 : 0); input.hand = has('hand') ? 1 : 0;
+    for (const k of ['gas', 'brake']) $(k).firstChild.style.height = input[k] * 100 + '%'; for (const k of ['hand', 'rocket']) $(k).classList.toggle('down', has(k)); const now = L.map(q => q[0]).join(); send(now !== was); was = now; };
   feet.addEventListener('pointerdown', e => { feet.setPointerCapture(e.pointerId); place(e); set(); }); feet.addEventListener('pointermove', e => { if (on.has(e.pointerId)) { place(e); set(); } });
   for (const n of UPS) feet.addEventListener(n, e => { if (on.delete(e.pointerId)) set(); }); }
 $('reset').addEventListener('pointerdown', () => { input.resets = input.resets + 1 & 15; send(true); });

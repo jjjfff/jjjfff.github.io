@@ -42,6 +42,7 @@ for (const k in P) P[k].storm = 0;
 for (const t in LOOKS) { const r = P[LOOKS[t].Rain], k = r.day > .4 ? .42 : r.day > .12 ? .62 : .85, dim = a => a.map(x => x * k); P[LOOKS[t].Rain + 'storm'] = { ...r, storm: 1, far: dim(r.far), near: dim(r.near), amb: dim(r.amb), hi: r.hi * (.35 + .65 * k), sunI: r.sunI * k, env: r.env * (.5 + .5 * k), day: r.day * (.3 + .7 * k), dim: r.dim * k, street: Math.max(r.street, .9), lamps: Math.max(r.lamps, 1.05), sky: 6, fog: r.fog * 1.1 }; LOOKS[t].Thunderstorm = LOOKS[t].Rain + 'storm'; }
 WEATHERS.splice(WEATHERS.indexOf('Rain') + 1, 0, 'Thunderstorm');
 mix('film', 'film', 0);
+export const stormOf = k => Object.values(LOOKS).find(t => Object.values(t).includes(k))?.Thunderstorm || k; // the thunderstorm at the same time of day
 export const at = (turn, p) => { let i = 1; while (i < turn.length - 1 && p > turn[i][0]) i++; const [x, a] = turn[i - 1], [y, b] = turn[i], t = Math.min(1, Math.max(0, (p - x) / (y - x))); return a === b || t >= 1 ? [b, b, 0] : [a, b, t * t * (3 - 2 * t)]; };
 export const share = u => { u.uLK = { value: LK }; u.uHL = { value: HL }; return u; };
 // Car lamps: for four cars, where the headlamps are and how strong, then which way they point and how strong the tail lamps are. Every surface, the rain, the spray and the air read the same list, with no extra lights in the scene.

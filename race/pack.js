@@ -20,11 +20,16 @@ export function makePack(T, me, roster = RIVALS) {
 
   const slot = k => { const s = T.s0 - 7 - k * 7.5; return [T.ix(Math.round(s / T.ds)), k % 2 ? 1.75 : -1.75]; };
   P.grid = () => { // the quickest start at the front, you start at the back
-    P.t = 0; P.on = false; P.blast = null; for (const e of P.cars) { const t = P.lead ? [1.34, 1.12] : TUNE[P.level], q = e.even; e.car.tune = e.human || !t && !q ? null : [0, 1].map(k => Math.min((t?.[k] ?? 1) * (q?.[k] ?? 1), k && q && e.car.c.most || 9)); e.trust = q ? q[2] || e.car.tune[1] / (t?.[1] ?? 1) : 0; } /* trust: the grip that the speed for each bend is worked out from */ for (const e of P.all) { e.out = 0; e.crashed = false; } const order = [...P.cars].sort((a, b) => b.skill - a.skill); order.push(P.me);
+    P.t = 0; P.on = false; P.blast = null; for (const e of P.cars) { const t = P.lead ? [1.34, 1.12] : TUNE[P.level], q = e.even; e.car.tune = e.human || !t && !q ? null : [0, 1].map(k => Math.min((t?.[k] ?? 1) * (q?.[k] ?? 1), k && q && e.car.c.most || 9)); e.trust = q ? q[2] || e.car.tune[1] / (t?.[1] ?? 1) : 0; } /* trust: the grip that the speed for each bend is worked out from */ for (const e of P.all) { e.astray = null; e.out = 0; e.crashed = false; } const order = [...P.cars].sort((a, b) => b.skill - a.skill); order.push(P.me);
     order.forEach((e, k) => { const [i, lat] = slot(k); put(e, i, lat, 0); e.prog = T.wrap(e.s - T.s0); e.done = 0; e.lap = 0; e.off = e.want = lat - T.line[i]; e.stuck = 0; }); if (P.lead) { const e = P.cars[0], i = T.ix(Math.round((T.s0 + 14) / T.ds)); put(e, i, 0, 0); e.prog = T.wrap(e.s - T.s0); e.off = e.want = -T.line[i]; } /* Santa has a head start */ rank();
   };
   function put(e, i, lat, v) { e.car.place(T.at(i, lat), Math.atan2(-T.TX[i], -T.TZ[i]), i); T.ground(e.car.p[0], e.car.p[2], e.car.cg); e.s = e.car.cg.s; if (v) { const c = e.car, m = c.m; c.v = [-m[2] * v, -m[5] * v, -m[8] * v]; for (const w of c.wh) w.w = v / w.R; } }
-  P.put = put;
+  P.put = put; P.back = e => { const w = e.astray, g = w || e.car.cg; put(e, g.i, clamp(g.lat, -2, 2), 6); if (w) e.prog = w.prog; e.astray = null; }; // back on the road, and where it was left
+  // Nothing stops a car from leaving the course, but it does not count. True once it has: then it has a few seconds to come back by itself
+  P.stray = (e, dt) => { const c = e.car, g = c.cg, far = Math.hypot(c.p[0] - T.X[g.i], c.p[2] - T.Z[g.i]) - Math.abs(g.lat), off = Math.abs(g.lat) > (g.lat < 0 ? g.wl : g.wr) + 1 || far > 25; let w = e.astray;
+    if (!off && !w) return 0; w = e.astray ||= { i: g.i, lat: g.lat, s: g.s, prog: e.prog, t: 0, d: 0 }; w.t += dt; w.d += c.speed * dt; if (off) return w.t;
+    if (T.wrap(g.s - w.s) > w.d * 1.25 + 15) return 99; e.astray = null; return 0; }; // a short cut to another part of the road is not coming back
+  P.roll = v => { for (const e of P.all) put(e, e.car.cg.i, e.car.cg.lat, v); }; // everyone already moving, for a race without start lights
   const rank = () => { P.order = [...P.all].sort((a, b) => !!a.out - !!b.out || (a.done || 1e9) - (b.done || 1e9) || b.prog - a.prog); P.order.forEach((e, i) => { e.pos = i + 1; }); };
 
   // what one driver decides: hold the line, pull out to pass, leave room alongside, or sit behind and wait
@@ -41,6 +46,8 @@ export function makePack(T, me, roster = RIVALS) {
       } else if (ng >= reach) e.side = 0; }
     for (const o of P.all) { if (o === e || o.out > 1 || o === e.prey) continue; const g = T.wrap(o.s - e.s); if (Math.abs(g) > 5.4) continue; const ol = o.car.cg.lat, d = lat - ol, sg = Math.abs(d) < .3 ? (e.seed > .5 ? 1 : -1) : Math.sign(d), t = clamp(ol + sg * SIDE, -EDGE, EDGE), w = lineAt + want; if (sg > 0 ? w < t : w > t) { want = t - lineAt; busy = true; } if (Math.abs(d) < 1.9 && g > 0) cap = Math.min(cap, o.car.speed - 1.5); }
     if (fire) { const ol = fire.car.cg.lat; want = -fire.side * EDGE - lineAt; busy = true; if (Math.abs(lat - ol) < 2.5 && fg > 0) cap = Math.min(cap, Math.sqrt(12 * Math.max(1.5, fg - 9)) + fire.car.speed * .6); } // steer round a car on fire, and slow down until there is room
+    if (e.dodge && !fire) { const ol = e.dodge.lat, t = ol > 0 ? ol - 3.1 : ol + 3.1; if (Math.abs(lineAt + want - ol) < 3) { want = clamp(t, -EDGE, EDGE) - lineAt; busy = true; } } // battle mode: steer round paint on the road
+    if (e.fetch && !e.dodge && !fire) { want = clamp(e.fetch.lat, -EDGE, EDGE) - lineAt; busy = true; } // battle mode: hurt, so it drives over the health
     if (e.prey) { want = clamp(e.prey.car.cg.lat, -EDGE, EDGE) - lineAt; busy = true; } // battle mode: swerve into the car alongside
     if (Math.abs(lat) > HALF + .5) want = -lineAt; // two wheels off: ease back towards the middle
     let r = (e.prey ? 7 : busy ? 2.6 : 1.1) * dt; if (T.C.big && v > 30 && Math.abs(want) > Math.abs(e.off) - .2) { let a = 0; for (let q = 0; q < 50; q += 8) a = Math.max(a, Math.abs(T.lineK[T.ix(i + q)])); r *= clamp(1.3 - a * v * v / 6, .12, 1); } /* no swerving about in a fast bend */ e.off += clamp(want - e.off, -r, r); e.busy = busy;

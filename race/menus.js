@@ -14,14 +14,14 @@ const PLAY = { // like the switches and paddles of a car
   go: () => { noise(0, 2400, 1300, .035, .6, 1.2); tone(0, 'triangle', 300, 150, .12, .5); noise(.03, 500, 2600, .34, .22, .8); tone(.03, 'sawtooth', 70, 190, .30, .07); }
 };
 export function click(k) { if (sound.on && wake()) PLAY[k]?.(); }
-const kind = b => /^(fStart|fBattle|fGo|fRace|fTwo|fParty|pGo|go|next)$/.test(b.id) ? 'go' : /^(fBack|sBack|pBack|rpX|quit)$/.test(b.id) ? 'back' : 'pick'; let quiet = false;
+const kind = b => /^(tPlay|tTwo|fGo|fRace|fTwo|fParty|pGo|go|next)$/.test(b.id) ? 'go' : /^(fBack|sBack|pBack|rpX|quit)$/.test(b.id) ? 'back' : 'pick'; let quiet = false;
 addEventListener('click', e => { const b = e.target.closest?.('button,.hit,a'); if (b && !b.disabled && !quiet && !b.closest('#pads,.half') && b.id !== 'bReset' && b.id !== 'bCam' && !b.classList.contains('back')) click(kind(b)); }, true);
 
 // ---------------------------------------------------------------- the button that is picked out
 export const menus = { pad: null, two: () => false, driving: () => false, onKind() { } }; let sel = null, held = { d: '', t: 0 }, box = null;
 const front = () => { for (const id of ['settings', 'front', 'rp', 'menu']) { const e = $(id); if (e && !e.hidden && e.getClientRects().length && getComputedStyle(e).display !== 'none') { const s = id === 'front' ? e.querySelector('section:not([hidden])') : e; if (s) return s; } } return null; };
 const all = s => [...s.querySelectorAll('button,input,a')].filter(b => !b.disabled && b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden');
-const FIRST = ['#fStart', '#fList [aria-checked=true]', '#fRow:not([hidden]) .main', '#fPaint [aria-checked=true]', '#go', '#rpP'];
+const FIRST = ['#tPlay', '#fList [aria-checked=true]', '#fRow:not([hidden]) .main', '#fPaint [aria-checked=true]', '#go', '#rpP'];
 function mark(b, silent) { if (sel === b) return; sel?.classList.remove('sel'); sel = b; if (!b) return; b.classList.add('sel'); b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); if (!silent) click('move'); if (b.getAttribute('role') === 'radio' && b.getAttribute('aria-checked') !== 'true') { quiet = true; b.click(); quiet = false; } }
 function move(d) { // the nearest button that way, straight ahead before off to the side
   const L = all(box); if (!L.length) return; if (!sel || !L.includes(sel)) { start(); return; } if (sel.type === 'range' && (d === 'left' || d === 'right')) { sel.value = +sel.value + (d === 'left' ? -5 : 5); sel.dispatchEvent(new Event('input')); return; }
@@ -37,11 +37,11 @@ const press = presses(); let live = false;
 function poll(t) {
   requestAnimationFrame(poll); const L = readPads(menus.two()), s = menus.driving() ? null : front(); for (const p of L) if (p.used) { if (menus.pad?.kind !== p.kind || menus.pad.key !== p.key) { menus.pad = p; tips(); menus.onKind(); } menus.pad = p; }
   if (s !== box) { box = s; mark(null); live = false; if (box && menus.pad) start(); tips(); } if (!box || !L.length || box.id === 'f-party') return; /* players are trying their buttons there, see lobby.js */ if (!live) { press.sync(L); live = true; return; }
-  let d = ''; for (const p of L) { const h = press.read(p); for (const k in p.dir) if (p.dir[k]) d = k; if (!p.used) continue; if (h.ok) choose(); else if (h.back) back(); else if (h.pause) { const b = box.querySelector('#go,#fStart,#fGo,#fRow .main'); if (b?.getClientRects().length) b.click(); } if (h.ok || h.back || h.pause) return; }
+  let d = ''; for (const p of L) { const h = press.read(p); for (const k in p.dir) if (p.dir[k]) d = k; if (!p.used) continue; if (h.ok) choose(); else if (h.back) back(); else if (h.pause) { const b = box.querySelector('#go,#tPlay,#fGo,#fRow .main'); if (b?.getClientRects().length) b.click(); } if (h.ok || h.back || h.pause) return; }
   if (!d) { held.d = ''; return; } if (d !== held.d) { held = { d, t: t + 380 }; move(d); } else if (t > held.t) { held.t = t + 110; move(d); }
 }
 function tips() { // which button does what, once a controller is in use
-  const e = $('tips'), p = menus.pad; e.hidden = !p || !box || box.id === 'rp' || box.id === 'f-party'; if (e.hidden) return; e.dataset.at = box.id; e.replaceChildren(); for (const [k, w] of [[p.names.ok, 'Choose'], ...(box.querySelector('#fStart') ? [] : [[p.names.back, 'Back']])]) { const b = document.createElement('b'); b.textContent = k; e.append(b, w); }
+  const e = $('tips'), p = menus.pad; e.hidden = !p || !box || box.id === 'rp' || box.id === 'f-party'; if (e.hidden) return; e.dataset.at = box.id; e.replaceChildren(); for (const [k, w] of [[p.names.ok, 'Choose'], ...(box.querySelector('#tPlay') ? [] : [[p.names.back, 'Back']])]) { const b = document.createElement('b'); b.textContent = k; e.append(b, w); }
 }
 menus.tips = tips;
 addEventListener('keydown', e => { // arrows, Enter and Escape do the same

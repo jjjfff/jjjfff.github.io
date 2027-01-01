@@ -3,7 +3,7 @@
 import { RTC, INPUT, PING, LINK, QUIET, code, readInput, newer } from './wire.js';
 import { enter, choose } from './relay.js';
 import { qrcode } from './qrcode.js';
-const STILL = { steer: 0, gas: 0, brake: 0, hand: 0, gun: 0 }, LOST = 500, FREE = 8000; // ms without news before a phone counts as lost, and before its place can go to someone else while everyone is still joining
+const STILL = { steer: 0, gas: 0, brake: 0, hand: 0 }, LOST = 500, FREE = 8000; // ms without news before a phone counts as lost, and before its place can go to someone else while everyone is still joining
 
 export function makeParty({ tell: news, places = 4 }) { // tell(): what a phone should show, such as { battle, stage }. places: how many can play
   const me = code(12), phones = new Map(), seats = [0, 1, 2, 3].slice(0, places).map(n => ({ n, kind: '', phone: '', link: null, pad: '', padName: '', names: null, live: false, heard: 0, seq: 0, in: STILL, resets: 0, rockets: 0 }));
