@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffd60a">
+<meta name="description" content="Measure a room with your phone's camera and turn it into a 3D model and floor plan.">
+<title>Room scanner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffd60a'/%3E%3Cpath d='M7 25V7h18v11h-7v7z' fill='none' stroke='%23111' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head>
+<body>
+<main id="home">
+  <header>
+    <h1>Room scanner</h1>
+    <p>Walk round a room, mark its corners, and get a measured 3D model.</p>
+    <svg class="hero" viewBox="0 0 360 210" aria-hidden="true">
+      <path d="M180 92 320 142 190 200 40 146z" fill="#111" opacity=".12"/>
+      <path d="M40 146V60L180 14v78zM180 92V14l140 44v84z" fill="#fff" stroke="#111" stroke-width="3" stroke-linejoin="round"/>
+      <path d="m222 105 0-58 42 13 0 60z" fill="#2f6f62" stroke="#111" stroke-width="3" stroke-linejoin="round"/>
+      <path d="m76 99 0-31 60-20 0 31z" fill="#8fd0ef" stroke="#111" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M40 146 190 200 320 142" fill="none" stroke="#111" stroke-width="3" stroke-dasharray="9 8"/>
+      <g fill="#111"><circle cx="40" cy="146" r="8"/><circle cx="180" cy="92" r="8"/><circle cx="320" cy="142" r="8"/><circle cx="190" cy="200" r="8"/></g>
+    </svg>
+    <button id="start" class="main" disabled>Checking this phone…</button>
+    <p id="support" class="alert" role="status" hidden></p>
+  </header>
+  <section id="saved" hidden><h2>Your rooms</h2><ul id="rooms"></ul></section>
+  <section>
+    <h2>Before you start</h2>
+    <ul class="tips">
+      <li>Turn the lights on and open the curtains. The phone needs to see detail.</li>
+      <li>Stand within about 2 metres of each corner when you mark it.</li>
+      <li>Expect to be a few centimetres out. Use a tape for anything you'll cut or order.</li>
+    </ul>
+    <p class="quiet">Rooms are saved only in this browser on this phone. <button id="sample" class="link">See an example room</button></p>
+  </section>
+</main>
+
+<main id="result" hidden>
+  <nav><button id="back">All rooms</button><div class="tabs" role="group" aria-label="View"><button id="t3d" aria-pressed="true">3D</button><button id="tplan" aria-pressed="false">Plan</button></div></nav>
+  <div id="stage"><div id="view3d"></div><div id="plan" hidden></div></div>
+  <section>
+    <input id="name" aria-label="Room name" maxlength="40" autocomplete="off">
+    <p id="notice" class="alert" hidden></p>
+    <dl id="facts"></dl>
+    <label class="check"><input type="checkbox" id="square"> Straighten walls that are nearly square</label>
+    <h2>Walls</h2><ol id="walls"></ol>
+    <div id="openbox"><h2>Doors and windows</h2><ul id="opens"></ul></div>
+    <details><summary>Correct it with a tape measure</summary>
+      <p>Measure one long wall, pick it here, and the whole room scales to match.</p>
+      <div class="row"><select id="fixwall" aria-label="Wall"></select><input id="fixlen" type="number" inputmode="decimal" min="0.3" max="50" step="0.01" placeholder="metres" aria-label="True length in metres"><button id="fix">Scale</button></div>
+    </details>
+    <h2>Use it elsewhere</h2>
+    <div class="row"><button id="glb">3D model (.glb)</button><button id="svg">Plan (.svg)</button><button id="copy">Copy measurements for Claude</button></div>
+    <p class="row end"><button id="del" class="link">Delete this room</button></p>
+  </section>
+</main>
+
+<div id="ar">
+  <div class="card"><div><h2 id="a-title"></h2><p id="a-help"></p></div><button data-act="exit">Exit</button></div>
+  <p id="a-warn" role="status"></p>
+  <div class="foot"><output id="a-value"></output><div id="a-extra"></div><div class="marks"><button data-act="undo" id="a-undo">Undo</button><button data-act="mark" id="a-mark"></button></div></div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
