@@ -22,6 +22,7 @@ export async function makeRider({ scene, parse, keep, ground, shot }) {
   // who stands there: 'Sam' or 'Robot'. Each is fetched the first time it is wanted
   let busy = null; R.dress = who => who === R.who ? busy : busy = dress(who); // the same promise for whoever asks again
   const dress = async who => { R.who = who; const L = await (looks[who] ||= (who === 'Sam' ? parse(get('sam.glb', 'arrayBuffer'), 'sam.glb').then(g => { const s = makeSam(g, names); keep(s.mesh.material); keep(s.gun.material); return { top: s.top, bones: [], mesh: s.mesh, sam: s, gun: makeShooter({ sam: s, shot: (...a) => shot?.(...a) }) }; }) : parse(get('g1-look.glb', 'arrayBuffer'), 'g1-look.glb').then(g => { const l = makeLook(g, names); keep(l.mesh.material); return l; }))); if (R.who !== who) return; top.removeFromParent(); ({ top, bones } = L); R.mesh = L.mesh; R.sam = sam = L.sam || null; R.gun = gun = L.gun || null; gun?.reset(); };
+  R.stay = 0; // a mission needs him: he never leaves the truck, and no push that he feels is stronger than this, in metres a second squared, as if he held on. 0: he takes what comes
   R.wear = model => model.add(inBed);
   R.reset = () => { sim.reset(); gun?.reset(); feel.reset(); R.mode = 'stand'; R.t = R.up = 0; seated = false; };
   R.clear = () => { R.reset(); R.tape.n = 0; R.tape.at.length = R.tape.B.length = 0; };
@@ -38,11 +39,13 @@ export async function makeRider({ scene, parse, keep, ground, shot }) {
   R.step = (dt, car, calm, others = [], foes = []) => { truck = car; if (gun && R.mode !== 'road') gun.step(Math.min(dt, .05), { car, sim, ok: R.mode === 'stand', foes }); move(dt, car, calm, others); };
   const move = (dt, car, calm, others) => {
     const jump = Math.hypot(car.p[0] - was[0], car.p[1] - was[1], car.p[2] - was[2]) > 2 + 110 * dt; for (let i = 0; i < 3; i++) was[i] = car.p[i]; if (jump) R.reset(); // the truck has been put somewhere else
-    const f = feel.feel(car.q, car.v, car.o, dt, car.in, car.vf), q = sim.data.qpos; R.t += dt; acc += dt; let n = 0; while (acc >= STEP) { acc -= STEP; n++; }
+    const f = feel.feel(car.q, car.v, car.o, dt, car.in, car.vf), q = sim.data.qpos; R.t += dt; acc += dt; let n = 0; if (R.stay) { const p = Math.hypot(f.g[0], f.g[1]); if (p > R.stay) { f.g[0] *= R.stay / p; f.g[1] *= R.stay / p; } } while (acc >= STEP) { acc -= STEP; n++; }
     if (R.mode === 'road') { const p = out.data.qpos, x = from[0] - p[1], z = from[2] - p[0]; ground(x, z, g); out.road(toRoad([x, g.h, z]), [-g.nz, -g.nx, g.ny]); for (let i = 0; i < n; i++) out.step(); if (!(Math.abs(p[2]) < 1e3)) R.t = 99; if (R.t > 4 && calm) R.reset(); return; }
     if (R.mode === 'rise') { const u = clamp(R.t / 1.1, 0, 1), k = u * u * (3 - 2 * u); for (let i = 0; i < N; i++) q[i] = rise[0][i] + (rise[1][i] - rise[0][i]) * k; const l = Math.hypot(q[3], q[4], q[5], q[6]); for (let i = 3; i < 7; i++) q[i] /= l; sim.data.qvel.fill(0); if (u === 1) R.reset(); else mj.mj_forward(sim.model, sim.data); return; }
     if (sim.rises && !gun) look(dt, car, others); for (let i = 0; i < n; i++) sim.step(f);
     if (!isFinite(q[0] + q[2] + q[7])) { R.reset(); return; }
+    if (R.stay && q[2] > 0) for (const [i, m] of [[0, .9], [1, .86]]) if (Math.abs(q[i]) > m) { const v = sim.data.qvel; q[i] = Math.sign(q[i]) * m; if (v[i] * q[i] > 0) v[i] = 0; }
+    if (R.stay && q[2] <= 0) { R.reset(); return; }
     if (Math.abs(q[0]) > .95 || Math.abs(q[1]) > .92 || q[2] < 0) { if (R.mode === 'stand') R.falls++; R.throw(car); return; }
     if (R.mode === 'stand') { R.up += dt; R.best = Math.max(R.best, R.up); if (q[2] < .5 || sim.up < .45) { R.mode = 'down'; R.t = 0; R.falls++; R.up = 0; sim.limp = !sim.rises; seated = false; } }
     else if (sim.rises && q[2] > .6 && sim.up > .8) { R.mode = 'stand'; R.t = 0; } // it got up by itself
