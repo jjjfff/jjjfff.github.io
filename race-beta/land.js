@@ -14,4 +14,14 @@ function field({ W, H, h: q, c }, [st, x0, z0]) { // smooth height lookup over a
   const cls = (x, z) => { const i = Math.round((x - x0) / st), j = Math.round((z - z0) / st); return i < 0 || j < 0 || i >= W || j >= H ? 0 : c[j * W + i]; };
   return { W, H, st, x0, z0, x1: x0 + (W - 1) * st, z1: z0 + (H - 1) * st, h, c, at, cls, has: (x, z, m = 0) => x > x0 + m && z > z0 + m && x < x0 + (W - 1) * st - m && z < z0 + (H - 1) * st - m };
 }
+// The story blockout begins further east than the survey goes. This makes the survey wider with the coarse hills beyond it and adds a stand-in road there, through the given places, in front of the sample `to`
+export function lead({ D, near, far }, { to, by, wide }) {
+  const { W, H, st, x0, z0 } = near, n = W + Math.ceil(wide / st), h = new Int32Array(n * H), c = new Uint8Array(n * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < n; i++) { const k = j * n + i, e = j * W + W - 1; if (i < W) { h[k] = Math.round(near.h[j * W + i] * 64); c[k] = near.c[j * W + i]; continue; } const x = x0 + i * st, z = z0 + j * st, t = Math.min(1, (i - W + 1) * st / 260), g = far.at(x, z); h[k] = Math.round((g + (near.h[e] - far.at(x0 + (W - 1) * st, z)) * (1 - t) ** 2) * 64); c[k] = near.c[j * W + Math.max(0, 2 * W - 1 - i)]; }
+  const N = field({ W: n, H, h, c }, [st, x0, z0]), P = [...by, [D.x[to], D.z[to]]], X = [], Z = []; // evenly spaced, by a smooth curve through the places
+  for (let q = 0; q < P.length - 1; q++) { const a = P[Math.max(0, q - 1)], b = P[q], e = P[q + 1], f = P[Math.min(P.length - 1, q + 2)], m = Math.round(Math.hypot(e[0] - b[0], e[1] - b[1]) / D.ds); for (let i = 0; i < m; i++) { const t = i / m, w = k => .5 * (2 * b[k] + (e[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * e[k] - f[k]) * t * t + (3 * b[k] - a[k] - 3 * e[k] + f[k]) * t ** 3); X.push(w(0)); Z.push(w(1)); } }
+  const m = X.length, Y = X.map((x, i) => N.at(x, Z[i])), o = D.n, add = (k, v) => { D[k] = Array.from(D[k]).concat(v); }; for (let r = 0; r < 60; r++) for (let i = 1; i < m; i++) Y[i] = (Y[i - 1] + Y[i] + (i < m - 1 ? Y[i + 1] : D.y[to])) / 3;
+  add('x', X); add('z', Z); add('y', Y); for (const k of ['tl', 'tr']) add(k, X.map((_, i) => i % 240 < 170 ? 1 : 0)); for (const k of ['bl', 'br']) add(k, X.map(() => 4.6)); D.net.runs.push([o, o + m]); D.net.rank.push(3); D.n += m;
+  return { land: { D, near: N, far }, road: [o, o + m - 1] };
+}
 export async function loadLand(file = 'roads.bin') { const f = await unpack(file), a = grid(f, 0), b = grid(f, a.end), D = JSON.parse(new TextDecoder().decode(new Uint8Array(f, b.end))); return { D, near: field(a, D.grid), far: field(b, D.far) }; }
