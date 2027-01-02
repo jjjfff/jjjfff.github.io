@@ -36,7 +36,7 @@ const LINES = {
 if (!PEOPLE) Object.assign(LINES, { seen: [[.2, 'Wait. There’s nobody in there!'], [.3, 'The car’s driving itself!'], [.3, 'I’ll go for the tyres. Hold it steady.']], tyre: [[.5, 'Got the tyres. Keep going!']], tyre3: [[.4, 'Tyres gone. Next!']] });
 
 // tell: shows a line of Sam's, or takes it away. say: a line on the screen. kind: which car you drive. again: start from the beginning
-export function makeMission({ scene, trk, pack, sky, arms, fire, audio, ear, tell, kind, again, block }) {
+export function makeMission({ scene, trk, pack, sky, arms, fire, audio, ear, tell, kind, again, block, bed: K0 }) {
   const me = pack.me, h = sky.heli, M = { down: false, stage: '' }, GUNNER = { name: 'the helicopter', wrecks: 0 }, SHIPPER = { name: 'the gunship', wrecks: 0 }, AIR = { p: h.p, v: h.v, air: true }, ARMOUR = { p: [0, 0, 0], v: [0, 0, 0], air: true };
   let plan = null, told = new Set(), life = HELI.life, late = 0, rest = 0, left = 0, shotT = 0, volley = 0, queue = [], swap = 0, w = [0, 0, 0], tough = 0;
   const L = () => LEVEL[pack.level], once = (k, f) => { if (!told.has(k)) { told.add(k); f(); } }, far = p => Math.hypot(p[0] - me.car.p[0], p[1] - me.car.p[1], p[2] - me.car.p[2]), flying = () => h.live && /rise|sweep|escort/.test(h.mode) && life > 0;
@@ -135,6 +135,6 @@ export function makeMission({ scene, trk, pack, sky, arms, fire, audio, ear, tel
     for (let k = queue.length - 1; k >= 0; k--) if ((queue[k][0] -= dt) <= 0) { const [q] = queue.splice(k, 1); rocket([q[1], q[2]]); }
   };
   // the blockout of the new story uses the same cars and gunship, and only says when
-  plan = block?.({ oncoming, come, gone, whole, ship: SHIPPER, rest: t => { rest = t; queue = []; }, rockets: on => { on ? told.add('rockets') : told.delete('rockets'); queue = []; } }) || null; M.plan = plan;
+  plan = block?.({ bed: on => K0?.(on), oncoming, come, gone, whole, ship: SHIPPER, rest: t => { rest = t; queue = []; }, rockets: on => { on ? told.add('rockets') : told.delete('rockets'); queue = []; } }) || null; M.plan = plan;
   arms.war = M; sky.war = true; return M;
 }

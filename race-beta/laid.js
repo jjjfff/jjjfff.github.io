@@ -8,7 +8,7 @@ export const LAID = {
   'Escape': { road: [[14099, 13897], [13895, 13864], [13864, 12068], [14368, 16386], [16390, 16469], [650, 466], [464, 430], [428, 240]], start: 360, end: 8610, ease: 5, round: [],
     course: { open: true, plain: true, bare: true, arch: '', fin: 'YOU MADE IT', bunting: [0, 0], inn: true } }, // mission 1. bare: no arch, lights or flags at the start
   // the blockout of the new story: the same road, but from 2 km before the inn. lead: the part that the survey does not have
-  'Lights out': { road: [[14367, 13897], [13895, 13864], [13864, 12068], [14368, 16386], [16390, 16469], [650, 466], [464, 430], [428, 240]], lead: { to: 14367, by: [[2110, -150], [1830, -152], [1540, -190], [1230, -150]], wide: 1400 }, start: 100, end: 9620, ease: 5, round: [],
+  'Lights out': { road: [[14367, 13897], [13895, 13864], [13864, 12068], [14368, 16386], [16390, 16469], [650, 466], [464, 430], [428, 240]], lead: { to: 14367, by: [[2110, -150], [1830, -152], [1540, -190], [1230, -150]], wide: 1400 }, start: 50, end: 10700, ease: 5, round: [],
     course: { open: true, plain: true, bare: true, arch: '', fin: '', bunting: [0, 0], inn: true } },
   'Grand loop': { road: [[13895, 13864], [13864, 12068], [12068, 10670], [1385, 2906], [2906, 2971], [6368, 5819], [5819, 5005], [5005, 4779], [17479, 16848], [16848, 16474]],
     from: [-10.28, 10.25], round: [[-4849, 3051, 13.3], [-17.3, 17.4, 13.3]],

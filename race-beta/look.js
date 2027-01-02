@@ -38,6 +38,7 @@ export function mix(a, b, t) {
   LK.set([...L.far, L.low, ...L.near, L.base, L.top, L.ref, L.leaf, L.sunI, L.wet, L.win, L.glow, L.day, ...L.amb, L.lamps > .01 ? 1 : 0, A.sky, B.sky, t, L.dim, ...L.disc, L.street, ...L.blob, L.sun, L.con, L.sat, L.push, L.warm, L.rain, L.flare, L.lamps > .5 && !L.sun ? 1 : 0, 0]);
 }
 // A thunderstorm is the rain of the same time and place, made darker. storm: 0 or 1, read by storm.js for the lightning and by weather.js for heavier, slanting rain
+for (const k of ['dusk', 'nightmist', 'night']) P[k + 'out'] = { ...P[k], win: 0, glow: 0, street: 0 }; // a power cut: the blockout of mission 1
 for (const k in P) P[k].storm = 0;
 for (const t in LOOKS) { const r = P[LOOKS[t].Rain], k = r.day > .4 ? .42 : r.day > .12 ? .62 : .85, dim = a => a.map(x => x * k); P[LOOKS[t].Rain + 'storm'] = { ...r, storm: 1, far: dim(r.far), near: dim(r.near), amb: dim(r.amb), hi: r.hi * (.35 + .65 * k), sunI: r.sunI * k, env: r.env * (.5 + .5 * k), day: r.day * (.3 + .7 * k), dim: r.dim * k, street: Math.max(r.street, .9), lamps: Math.max(r.lamps, 1.05), sky: 6, fog: r.fog * 1.1 }; LOOKS[t].Thunderstorm = LOOKS[t].Rain + 'storm'; }
 WEATHERS.splice(WEATHERS.indexOf('Rain') + 1, 0, 'Thunderstorm');
