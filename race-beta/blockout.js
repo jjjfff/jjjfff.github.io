@@ -23,17 +23,18 @@ export const EVENTS = [
   { n: 12, name: 'Blackout', where: ll(53.3340, -1.6450), say: ['slow', [r, 'I can see your headlights! You’ve done it, lads, you’re...'], 'dark', 2.5, [y, 'What did those cables go to?'], 2.5, [o, 'Uh oh.'], 1, 'end'] },
 ];
 const SPEED = { old: 25, limp: 14, walk: 3 }; // the most the first car does, in metres a second: before the roadblock, after it, and among the sheep
+const MOVED = { 5: 2950, 6: 3320, 7: 3720, 8: 4230, 11: 8870 }; // the retimed version: a shorter limp, more road for the shotgun, and the pylons 1 km nearer the village. Metres along the road
 const spoken = t => .7 + t.length / 15; // how long a line takes to say, in seconds
 const FOG = { from: -250, to: -4700, ease: 350, thick: .0062 }; // where it lies, east to west
 // how the light changes along the road, by distance. 'out' is the same hour with every window and street lamp dark: only the village has power, and then it has not
 const LIGHT = S => { const k = s => (s - S(1)) / (S(12) + 500 - S(1)); return [[0, 'duskout'], [k(S(2)), 'duskout'], [k(S(6)), 'nightmistout'], [k(S(11)), 'nightmistout'], [k(S(11) + 420), 'night'], [1, 'night']]; };
 const clock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 
-export function makeBlockout({ scene, trk, pack, arms, fire, audio, ear, K, swap, snap }) {
+export function makeBlockout({ scene, trk, pack, arms, fire, audio, ear, K, swap, snap, retimed }) {
   const me = pack.me, B = { self: 0, cap: 0, hold2: 99, turn: [[0, 'duskout'], [1, 'duskout']], hidden: false, log: [], t: 0, hits: 0, events: EVENTS };
   // ---- where each event is on the road: the nearest point to its place on the map
   const near = ([x, z]) => { let b = 0, m = 1e9; for (let i = 0; i < trk.n; i++) { const d = (trk.X[i] - x) ** 2 + (trk.Z[i] - z) ** 2; if (d < m) { m = d; b = i; } } return b * trk.ds; };
-  for (const e of EVENTS) { e.at = e.where ? near(e.where) : trk.s0 - 1 + e.n; e.s = e.at - (e.early || 0); e.talk = (e.say || []).reduce((a, q) => a + (typeof q === 'number' ? q : Array.isArray(q) ? spoken(q[1]) : 0), 0); } const S = n => EVENTS[n].at; B.turn = LIGHT(S);
+  for (const e of EVENTS) { e.at = retimed && MOVED[e.n] || (e.where ? near(e.where) : trk.s0 - 1 + e.n); e.s = e.at - (e.early || 0); e.talk = (e.say || []).reduce((a, q) => a + (typeof q === 'number' ? q : Array.isArray(q) ? spoken(q[1]) : 0), 0); } const S = n => EVENTS[n].at; B.turn = LIGHT(S);
   // ---- boxes that stand or move on the road. size: across, up, along. soft: gives way
   const boxes = [], geo = new T.BoxGeometry(1, 1, 1), mats = {}, mat = (c, glow = 0) => mats[c + glow] ||= new T.MeshStandardMaterial({ color: c, roughness: .8, emissive: c, emissiveIntensity: glow });
   function box(s, lat, size, colour, o = {}) { const m = new T.Mesh(geo, mat(colour, o.glow)); m.scale.set(...size); m.castShadow = true; scene.add(m); const b = { s, lat, s0: s, lat0: lat, size, m, off: false, yaw: 0, up: 0, v: 0, side: 0, ...o }; boxes.push(b); return b; }
