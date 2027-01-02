@@ -5,7 +5,7 @@ import { HALF } from './track.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const LEVELS = { Club: .90, Pro: .985, Elite: 1.03 }, SLACK = { Club: .05, Pro: .02, Elite: 0 }; // pace, and how far a leader will ease off to keep you in the race
 const TUNE = { Elite: [1.14, 1.06] }; // the quickest rivals also have a little more engine and grip than you. Your own car is never changed.
-export const CHASERS = [['the rally car', 'Chalk'], ['the black car', 'Black']]; // who comes after you in mission 1, see mission.js
+export const CHASERS = [['a driverless car', 'White'], ['a driverless truck', 'Chalk'], ['a driverless car', 'Blue'], ['the car across the road', 'Black']]; // who comes after you in mission 1, see mission.js
 export const RIVALS = [['Wren', 'Red'], ['Idris', 'Yellow'], ['Maeve', 'Blue'], ['Tomas', 'Green'], ['Priya', 'Orange'], ['Callum', 'White'], ['Noor', 'Violet']];
 // The cars are far from equal, so a rival in another kind of car is evened up with yours: [engine, grip] by your car, then by theirs. A third number is the grip its driver counts on in a bend, where that is less, because the SUV is tall and goes up on two wheels. Yours is never changed.
 export const EVEN = { Sport: { Sport: null, Merlin: [1.6, 1.18], Tor: [3.1, 1.10, 1.01], Crag: [3.3, 1.14, 1.01] }, Merlin: { Sport: [.54, .94], Merlin: null, Tor: [1.75, 1.08, 1.02], Crag: [1.7, 1.08, .98] }, Tor: { Sport: [.37, .86], Merlin: [.66, .93], Tor: null, Crag: [1.0, 1.02, .97] }, Crag: { Sport: [.36, .85], Merlin: [.62, .91], Tor: [.88, .94], Crag: null } };
@@ -39,7 +39,7 @@ export function makePack(T, me, roster = RIVALS) {
     const lineAt = T.line[T.ix(i + Math.round((6 + v * .5) / T.ds))];
     for (const o of P.all) { if (o === e || o.out === 3) continue; const g = T.wrap(o.s - e.s); if (o.out === 2 || o.boom) { if (g > -6 && g < 115 && (!fire || g < fg)) { fire = o; fg = g; } } else if (g > 0 && g < ng) { ng = g; near = o; } }
     c.tow = near && ng < 38 && Math.abs(near.car.cg.lat - lat) < 1.3 ? .30 * clamp((38 - ng) / 26, 0, 1) * clamp(v / 30, 0, 1) : 0; // slipstream
-    if (near) { const o = near.car, ov = o.speed, close = v - ov, ol = o.cg.lat, reach = 7 + v * .35 + Math.max(0, close) * 1.7;
+    if (near && !(e.ram && near === e.prey)) { const o = near.car, ov = o.speed, close = v - ov, ol = o.cg.lat, reach = 7 + v * .35 + Math.max(0, close) * 1.7;
       if (ng < reach && ng > 4.4) {
         const L1 = ol - SIDE, R1 = ol + SIDE, okL = L1 >= -EDGE, okR = R1 <= EDGE, tight = T.lineV[T.ix(i + Math.round(v * 1.1 / T.ds))] < 17, side = e.side && (e.side < 0 ? okL : okR) ? e.side : okL && okR ? (Math.abs(L1 - lineAt) < Math.abs(R1 - lineAt) ? -1 : 1) : okL ? -1 : okR ? 1 : 0;
         if (side && (!tight || ov < 5)) { e.side = side; want = (side < 0 ? L1 : R1) - lineAt; busy = true; }
@@ -63,17 +63,22 @@ export function makePack(T, me, roster = RIVALS) {
     if (P.on) P.t += dt;
     for (const e of P.cars) { if (e.out) { retire(e, dt); continue; } const c = e.car; c.as.auto = c.as.abs = c.as.tc = c.as.esc = true;
       const self = !e.human || P.human(e, dt, hold); if (e.human) { /* another player has the wheel */ }
+      else if (e.parked) Object.assign(c.in, e.parked(e)); // mission 1: it stands across the road
       else if (e.boom) { Object.assign(c.in, { throttle: 0, steer: 0, brake: .4, hand: 1 }); aside(e, dt, 3.8 - e.boom); }
       else if (hold) { c.in.steer = 0; c.in.brake = 1; c.in.hand = 1; c.in.throttle = hold > 1 ? .35 + .3 * Math.max(0, Math.sin(P.idle * (5 + e.seed * 3) + e.seed * 9)) : 0; }
       else { const f = P.lead || P.chase ? P.steer(e, dt, ...(P.lead || P.chase)(e, dt)) : P.steer(e, dt, undefined, e.done ? 21 : 99); if (P.t < 1.2 + e.seed * .25) f.throttle *= clamp((P.t - e.seed * .22) * 3, 0, 1); Object.assign(c.in, f, { hand: 0 }); if (c.gear < 0) c.shift(1); }
       c.step(dt); T.ground(c.p[0], c.p[2], c.cg);
-      if (!hold && !e.boom && !(T.open && e.done)) { const bad = self && c.speed < 2.2 || c.m[4] < .3 || self && Math.abs(c.cg.lat) > HALF + 5 || !isFinite(c.p[0]); e.stuck = bad ? e.stuck + dt : Math.max(0, e.stuck - dt * 2); if (e.stuck > (c.m[4] < .3 ? 1.6 : 3) && clearAt(e)) { const i = T.ix((c.cg.i | 0) + 2); put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; } else if (e.stuck > 8) for (let q = 6; q < 40; q += 3) { const i = T.ix((c.cg.i | 0) + q); if (P.all.some(o => o !== e && o.out !== 3 && Math.abs(T.wrap(o.s - i * T.ds)) < 9)) continue; put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; break; } } }
+      if (!hold && !e.boom && !e.parked && !(T.open && e.done)) { const bad = self && c.speed < 2.2 || c.m[4] < .3 || self && Math.abs(c.cg.lat) > HALF + 5 || !isFinite(c.p[0]); e.stuck = bad ? e.stuck + dt : Math.max(0, e.stuck - dt * 2); if (e.stuck > (c.m[4] < .3 ? 1.6 : 3) && clearAt(e)) { const i = T.ix((c.cg.i | 0) + 2); put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; } else if (e.stuck > 8) for (let q = 6; q < 40; q += 3) { const i = T.ix((c.cg.i | 0) + q); if (P.all.some(o => o !== e && o.out !== 3 && Math.abs(T.wrap(o.s - i * T.ds)) < 9)) continue; put(e, i, T.line[i], 9); e.off = 0; e.stuck = 0; e.jump = 1; break; } } }
     P.idle = (P.idle || 0) + dt; P.touch(); track(dt); rank();
   };
   // the engine goes: a second of smoke and misfires, then the bang, a spin, and the car rolls to a stop at the side of the road. out: 1 failing, 2 blown, 3 left behind and forgotten
   P.blow = e => { e.out = 1; e.outT = 0; e.kick = Math.random() < .5 ? -1 : 1; };
   function aside(e, dt, t) { const c = e.car, g = c.cg; if (t < 3 && Math.abs(g.lat) > 1.2) e.side = Math.sign(g.lat); const l = g.lat * e.side, to = clamp((HALF - .55 - l) * 1.6, 0, 3.4) * (t < 9 ? 1 : 0); if (t > .35 && t < 9 && c.speed < 16) { const fx = -c.m[2], fz = -c.m[8], f = fx * g.tx + fz * g.tz, cr = fz * g.tx - fx * g.tz, er = Math.atan2(f < 0 ? -cr : cr, Math.abs(f)); c.o[1] += (clamp(-er * 3, -2.6, 2.6) - c.o[1]) * Math.min(1, dt * 5); } if (t > .35 && c.speed < 34) { c.p[0] -= g.tz * e.side * to * dt; c.p[2] += g.tx * e.side * to * dt; } } // a wreck is nudged towards the verge so the road stays open
-  function retire(e, dt) { const c = e.car; e.outT += dt; if (e.out === 3) return;
+  // mission 1: the tyres are shot. The car slews sideways, and if it is quick enough it may trip and roll. It never burns, and the people in it stay in it. wheel: the one that goes first
+  P.flat = e => { const c = e.car, k = Math.random() < .5 ? -1 : 1; e.out = 2; e.outT = 0; e.flat = { k, roll: c.speed > 15 && (P.rolls = !P.rolls), wheel: k < 0 ? 2 : 3, tip: 0 }; e.side = Math.sign(c.cg.lat) || 1; c.as.esc = c.as.tc = c.as.abs = false; if (c.speed > 8) c.o[1] += k * 1.1; };
+  function slew(e, dt) { const c = e.car, f = e.flat, t = e.outT; c.in.throttle = 0; c.in.brake = t > 1.1 ? .5 : 0; c.in.hand = t < 1.1 || c.speed < 3 ? 1 : 0; c.in.steer = t < .8 ? f.k * -.6 : 0; if (t < .7 && c.speed > 8) c.o[1] += f.k * 2.6 * dt;
+    const vb = c.toB(...c.v), side = Math.abs(vb[0]); if (f.roll && !f.tip && t > .3 && side > 6) { f.tip = t; const s = Math.sign(vb[0]); c.v[1] += 2.5; c.o[2] -= s * clamp(side * .42, 3.6, 5.6); } if (!f.tip) aside(e, dt, t); if (t > 9 && Math.abs(T.wrap(P.me.s - e.s)) > 150) e.out = 3; }
+  function retire(e, dt) { const c = e.car; e.outT += dt; if (e.out === 3) return; if (e.flat && e.out === 2) { slew(e, dt); c.step(dt); T.ground(c.p[0], c.p[2], c.cg); return; }
     if (e.out === 1) { const f = P.steer(e, dt); f.throttle *= Math.sin(e.outT * 38) > .1 ? .55 : 0; Object.assign(c.in, f, { hand: 0 }); if (e.outT > 1.15) { e.out = 2; e.outT = 0; P.blast = e; const g = c.cg; e.side = Math.abs(g.lat) > .6 ? Math.sign(g.lat) : g.wr > g.wl ? 1 : -1; if (c.speed > 8) c.o[1] += e.kick * 2.5; c.v[1] += 1.5; c.as.esc = c.as.tc = false; } }
     else { c.in.throttle = 0; c.in.steer = 0; c.in.hand = e.outT < .7 || c.speed < 3 ? 1 : 0; c.in.brake = e.outT > .7 ? .38 : 0; aside(e, dt, e.outT);
       if (e.outT > 9 && Math.abs(T.wrap(P.me.s - e.s)) > 260) e.out = 3; }
