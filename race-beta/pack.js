@@ -37,7 +37,7 @@ export function makePack(T, me, roster = RIVALS) {
   function think(e, dt) {
     const c = e.car, v = c.speed, lat = c.cg.lat, i = c.cg.i, base = T.line[i]; let want = 0, cap = 99, busy = false, near = null, ng = 1e9, fire = null, fg = 0;
     const lineAt = T.line[T.ix(i + Math.round((6 + v * .5) / T.ds))];
-    for (const o of P.all) { if (o === e || o.out === 3) continue; const g = T.wrap(o.s - e.s); if (o.out === 2 || o.boom) { if (g > -6 && g < 115 && (!fire || g < fg)) { fire = o; fg = g; } } else if (g > 0 && g < ng) { ng = g; near = o; } }
+    for (const o of P.all) { if (o === e || o.out === 3) continue; const g = T.wrap(o.s - e.s); if (o.out === 2 || o.boom) { if (g > -6 && g < 115 && (!fire || g < fg)) { fire = o; fg = g; } } else if (g > 0 && g < ng && o !== e.prey) { ng = g; near = o; } }
     c.tow = near && ng < 38 && Math.abs(near.car.cg.lat - lat) < 1.3 ? .30 * clamp((38 - ng) / 26, 0, 1) * clamp(v / 30, 0, 1) : 0; // slipstream
     if (near && !(e.ram && near === e.prey)) { const o = near.car, ov = o.speed, close = v - ov, ol = o.cg.lat, reach = 7 + v * .35 + Math.max(0, close) * 1.7;
       if (ng < reach && ng > 4.4) {
@@ -75,7 +75,7 @@ export function makePack(T, me, roster = RIVALS) {
   P.blow = e => { e.out = 1; e.outT = 0; e.kick = Math.random() < .5 ? -1 : 1; };
   function aside(e, dt, t) { const c = e.car, g = c.cg; if (t < 3 && Math.abs(g.lat) > 1.2) e.side = Math.sign(g.lat); const l = g.lat * e.side, to = clamp((HALF - .55 - l) * 1.6, 0, 3.4) * (t < 9 ? 1 : 0); if (t > .35 && t < 9 && c.speed < 16) { const fx = -c.m[2], fz = -c.m[8], f = fx * g.tx + fz * g.tz, cr = fz * g.tx - fx * g.tz, er = Math.atan2(f < 0 ? -cr : cr, Math.abs(f)); c.o[1] += (clamp(-er * 3, -2.6, 2.6) - c.o[1]) * Math.min(1, dt * 5); } if (t > .35 && c.speed < 34) { c.p[0] -= g.tz * e.side * to * dt; c.p[2] += g.tx * e.side * to * dt; } } // a wreck is nudged towards the verge so the road stays open
   // mission 1: the tyres are shot. The car slews sideways, and if it is quick enough it may trip and roll. It never burns, and the people in it stay in it. wheel: the one that goes first
-  P.flat = e => { const c = e.car, k = Math.random() < .5 ? -1 : 1; e.out = 2; e.outT = 0; e.flat = { k, roll: c.speed > 15 && (P.rolls = !P.rolls), wheel: k < 0 ? 2 : 3, tip: 0 }; e.side = Math.sign(c.cg.lat) || 1; c.as.esc = c.as.tc = c.as.abs = false; if (c.speed > 8) c.o[1] += k * 1.1; };
+  P.flat = (e, i) => { const c = e.car, k = i >= 0 ? i & 1 ? 1 : -1 : Math.random() < .5 ? -1 : 1; e.out = 2; e.outT = 0; e.flat = { k, roll: c.speed > 15 && (P.rolls = !P.rolls), wheel: i ?? (k < 0 ? 2 : 3), tip: 0 }; c.wh[e.flat.wheel].flat = true; e.side = Math.sign(c.cg.lat) || 1; c.as.esc = c.as.tc = c.as.abs = false; if (c.speed > 8) c.o[1] += k * 1.1; };
   function slew(e, dt) { const c = e.car, f = e.flat, t = e.outT; c.in.throttle = 0; c.in.brake = t > 1.1 ? .5 : 0; c.in.hand = t < 1.1 || c.speed < 3 ? 1 : 0; c.in.steer = t < .8 ? f.k * -.6 : 0; if (t < .7 && c.speed > 8) c.o[1] += f.k * 2.6 * dt;
     const vb = c.toB(...c.v), side = Math.abs(vb[0]); if (f.roll && !f.tip && t > .3 && side > 6) { f.tip = t; const s = Math.sign(vb[0]); c.v[1] += 2.5; c.o[2] -= s * clamp(side * .42, 3.6, 5.6); } if (!f.tip) aside(e, dt, t); if (t > 9 && Math.abs(T.wrap(P.me.s - e.s)) > 150) e.out = 3; }
   function retire(e, dt) { const c = e.car; e.outT += dt; if (e.out === 3) return; if (e.flat && e.out === 2) { slew(e, dt); c.step(dt); T.ground(c.p[0], c.p[2], c.cg); return; }

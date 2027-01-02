@@ -20,10 +20,11 @@ export function fitSeat(interior) {
 }
 
 // gltf: the loaded driver.glb. near: the full driver, far: one still mesh for distant cars.
+// It is the racing driver of driver.glb, or whoever build/folk made in the same way: you.glb wears a checked shirt, jeans and a black body warmer.
 export function makeMan(gltf) {
   const near = gltf.scene.getObjectByName('driver'), far = gltf.scene.getObjectByName('driver_far'), B = {}, at = {}, ids = ['L', 'R'];
   near.traverse(o => { if (o.name.startsWith('d_')) { B[o.name.slice(2)] = o; at[o.name.slice(2)] = o.position.clone(); } if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; o.receiveShadow = true; } });
-  const head = near.getObjectByName('driver_head'), visor = near.getObjectByName('driver_visor'); visor.renderOrder = 1; visor.material.depthWrite = false;
+  const head = near.getObjectByName('driver_head'), visor = near.getObjectByName('driver_visor'); if (visor) { visor.renderOrder = 1; visor.material.depthWrite = false; } // no helmet, no visor
   const arm = ids.map(s => { const S = at['up' + s], E = at['fore' + s], W = at['hand' + s], d = W.clone().sub(S).normalize(), k = E.clone().sub(S); return { s, S, E, W, l1: S.distanceTo(E), l2: E.distanceTo(W), pole: k.addScaledVector(d, -k.dot(d)).normalize(), u: E.clone().sub(S).normalize(), f: W.clone().sub(E).normalize(), c: S.clone().sub(at['clav' + s]).normalize(), tw: at['tw' + s].clone().sub(E), a: 0, to: null }; });
   const q = new T.Quaternion(), q2 = new T.Quaternion(), w = new T.Vector3(), s = new T.Vector3(), e = new T.Vector3(), d = new T.Vector3(), p = new T.Vector3(), one = new T.Quaternion();
   const HOLD = 1.3, st = { wheel: null, yaw: 0, roll: 0, pitch: 0 };
